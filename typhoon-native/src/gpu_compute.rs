@@ -28,7 +28,7 @@ mod shaders;
 use pipeline_bootstrap::*;
 use shaders::*;
 
-pub use backtester::{BacktestResult, GpuBacktester, NnfxParamCombo, ParamCombo};
+pub use backtester::{BacktestResult, GpuBacktestPool, NnfxParamCombo, ParamCombo};
 
 /// Manages GPU compute pipelines and buffers for indicator computation.
 /// Indicator type selector for generic dispatch.

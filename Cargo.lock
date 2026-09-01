@@ -4447,6 +4447,7 @@ dependencies = [
  "egui_plot",
  "image",
  "mimalloc",
+ "pollster",
  "prometheus",
  "regex",
  "reqwest",

@@ -770,7 +770,7 @@ pub struct TyphooNApp {
     pub(crate) opt_atr_tp_range: String,
     pub(crate) gpu_opt_results: Vec<gpu_compute::BacktestResult>,
     pub(crate) gpu_opt_combos: Vec<gpu_compute::ParamCombo>,
-    pub(crate) gpu_backtester: Option<gpu_compute::GpuBacktester>,
+    pub(crate) gpu_backtester: Option<gpu_compute::GpuBacktestPool>,
 
     // ── margin monitor state ─────────────────────────────────────────────
     pub(crate) mm_equity: String,
@@ -3931,6 +3931,10 @@ pub struct TyphooNApp {
     pub(crate) bg_rx: std::sync::mpsc::Receiver<BgData>,
 
     pub(crate) gpu_indicators: Option<gpu_compute::GpuCompute>,
+    pub(crate) gpu_preferences: crate::gpu_preferences::GpuPreferences,
+    pub(crate) gpu_adapter_options: Vec<crate::gpu_preferences::GpuAdapterId>,
+    pub(crate) active_gpu_adapter: Option<crate::gpu_preferences::GpuAdapterId>,
+    pub(crate) gpu_preferences_status: String,
     /// Set true when indicator periods change in the UI; cleared after recompute.
     pub(crate) indicators_dirty: bool,
 

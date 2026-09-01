@@ -62,6 +62,17 @@ pub struct GpuBacktester {
     eval_bgl: wgpu::BindGroupLayout,
 }
 
+struct GpuBacktestWorker {
+    name: String,
+    backtester: GpuBacktester,
+}
+
+/// Bounded multi-adapter optimizer. Parameter combinations are split into
+/// contiguous ranges, evaluated once, and concatenated back into input order.
+pub struct GpuBacktestPool {
+    workers: Vec<GpuBacktestWorker>,
+}
+
 /// NNFX-specific parameter combination.
 #[derive(Debug, Clone)]
 pub struct NnfxParamCombo {
@@ -716,5 +727,123 @@ impl GpuBacktester {
 
         equities.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
         Some(equities)
+    }
+}
+
+fn partition_ranges(item_count: usize, worker_count: usize) -> Vec<std::ops::Range<usize>> {
+    if item_count == 0 || worker_count == 0 {
+        return Vec::new();
+    }
+    let worker_count = worker_count.min(item_count);
+    let base = item_count / worker_count;
+    let remainder = item_count % worker_count;
+    let mut start = 0;
+    (0..worker_count)
+        .map(|worker| {
+            let len = base + usize::from(worker < remainder);
+            let range = start..start + len;
+            start += len;
+            range
+        })
+        .collect()
+}
+
+impl GpuBacktestPool {
+    pub fn new(devices: Vec<(String, Arc<wgpu::Device>, Arc<wgpu::Queue>)>) -> Self {
+        Self {
+            workers: devices
+                .into_iter()
+                .map(|(name, device, queue)| GpuBacktestWorker {
+                    name,
+                    backtester: GpuBacktester::new(device, queue),
+                })
+                .collect(),
+        }
+    }
+
+    pub fn device_count(&self) -> usize {
+        self.workers.len()
+    }
+
+    pub fn device_names(&self) -> impl Iterator<Item = &str> {
+        self.workers.iter().map(|worker| worker.name.as_str())
+    }
+
+    pub fn evaluate_param_grid(
+        &mut self,
+        closes: &[f32],
+        highs: &[f32],
+        lows: &[f32],
+        combos: &[ParamCombo],
+    ) -> Option<Vec<BacktestResult>> {
+        if combos.is_empty() {
+            return Some(Vec::new());
+        }
+        let ranges = partition_ranges(combos.len(), self.workers.len());
+        std::thread::scope(|scope| {
+            let mut jobs = Vec::with_capacity(ranges.len());
+            for (worker, range) in self.workers.iter_mut().zip(ranges) {
+                jobs.push((
+                    range.start,
+                    scope.spawn(move || {
+                        worker
+                            .backtester
+                            .upload(closes, highs, lows, &combos[range]);
+                        worker.backtester.evaluate()
+                    }),
+                ));
+            }
+            let mut chunks = Vec::with_capacity(jobs.len());
+            for (start, job) in jobs {
+                chunks.push((start, job.join().ok()??));
+            }
+            chunks.sort_by_key(|(start, _)| *start);
+            Some(chunks.into_iter().flat_map(|(_, chunk)| chunk).collect())
+        })
+    }
+
+    pub fn evaluate_nnfx(
+        &mut self,
+        closes: &[f32],
+        highs: &[f32],
+        lows: &[f32],
+        combos: &[NnfxParamCombo],
+    ) -> Option<Vec<BacktestResult>> {
+        if combos.is_empty() {
+            return Some(Vec::new());
+        }
+        let ranges = partition_ranges(combos.len(), self.workers.len());
+        std::thread::scope(|scope| {
+            let mut jobs = Vec::with_capacity(ranges.len());
+            for (worker, range) in self.workers.iter_mut().zip(ranges) {
+                jobs.push((
+                    range.start,
+                    scope.spawn(move || {
+                        worker
+                            .backtester
+                            .evaluate_nnfx(closes, highs, lows, &combos[range])
+                    }),
+                ));
+            }
+            let mut chunks = Vec::with_capacity(jobs.len());
+            for (start, job) in jobs {
+                chunks.push((start, job.join().ok()??));
+            }
+            chunks.sort_by_key(|(start, _)| *start);
+            Some(chunks.into_iter().flat_map(|(_, chunk)| chunk).collect())
+        })
+    }
+}
+
+#[cfg(test)]
+mod pool_tests {
+    use super::partition_ranges;
+
+    #[test]
+    fn partitions_cover_every_item_once_in_order() {
+        assert_eq!(partition_ranges(10, 3), vec![0..4, 4..7, 7..10]);
+        assert_eq!(partition_ranges(2, 8), vec![0..1, 1..2]);
+        assert!(partition_ranges(0, 3).is_empty());
+        assert!(partition_ranges(3, 0).is_empty());
     }
 }

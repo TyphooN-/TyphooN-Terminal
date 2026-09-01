@@ -12,6 +12,7 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 mod app;
 mod gpu_compute;
+mod gpu_preferences;
 mod metrics;
 
 fn dirs_home() -> std::path::PathBuf {
@@ -191,6 +192,12 @@ fn main() -> eframe::Result {
     let mut wgpu_options = eframe::egui_wgpu::WgpuConfiguration::default();
     wgpu_options.surface.present_mode = eframe::wgpu::PresentMode::AutoVsync;
     wgpu_options.surface.desired_maximum_frame_latency = Some(1);
+    let gpu_preferences = gpu_preferences::load();
+    if let eframe::egui_wgpu::WgpuSetup::CreateNew(setup) = &mut wgpu_options.wgpu_setup {
+        setup.native_adapter_selector = Some(std::sync::Arc::new(move |adapters, surface| {
+            gpu_preferences::select_native_adapter(adapters, surface, &gpu_preferences)
+        }));
+    }
 
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()

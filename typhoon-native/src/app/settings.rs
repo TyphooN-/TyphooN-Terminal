@@ -458,6 +458,91 @@ impl TyphooNApp {
                 ui.label("Chart default: 200 visible bars");
 
                 ui.add_space(10.0);
+                ui.heading("GPU Processing");
+                ui.separator();
+                ui.label(
+                    egui::RichText::new(
+                        "Choose where rendering, indicators, and VRAM allocations run. Backtest optimization can use several GPUs concurrently.",
+                    )
+                    .color(AXIS_TEXT)
+                    .small(),
+                );
+                let gpu_options = self.gpu_adapter_options.clone();
+                if gpu_options.is_empty() {
+                    ui.label(egui::RichText::new("No Vulkan GPU adapters detected").color(DOWN));
+                } else {
+                    let active_label = self
+                        .active_gpu_adapter
+                        .as_ref()
+                        .map(crate::gpu_preferences::GpuAdapterId::label)
+                        .unwrap_or_else(|| "Unavailable".to_string());
+                    ui.label(format!("Active this session: {active_label}"));
+
+                    let selected_primary = self
+                        .gpu_preferences
+                        .primary
+                        .as_ref()
+                        .map(crate::gpu_preferences::GpuAdapterId::label)
+                        .unwrap_or_else(|| "GPU 0".to_string());
+                    let mut gpu_preferences_changed = false;
+                    egui::ComboBox::from_label("Primary GPU")
+                        .selected_text(selected_primary)
+                        .show_ui(ui, |ui| {
+                            for adapter in &gpu_options {
+                                let selected = self
+                                    .gpu_preferences
+                                    .primary
+                                    .as_ref()
+                                    .is_some_and(|current| current == adapter);
+                                if ui.selectable_label(selected, adapter.label()).clicked() {
+                                    self.gpu_preferences.primary = Some(adapter.clone());
+                                    gpu_preferences_changed = true;
+                                }
+                            }
+                        });
+
+                    ui.label("GPU optimizer / backtesting devices:");
+                    for adapter in &gpu_options {
+                        let mut selected = self.gpu_preferences.backtest.contains(adapter);
+                        if ui.checkbox(&mut selected, adapter.label()).changed() {
+                            if selected {
+                                self.gpu_preferences.backtest.push(adapter.clone());
+                                self.gpu_preferences.backtest.sort_by_key(|id| id.index);
+                                self.gpu_preferences.backtest.dedup_by_key(|id| id.index);
+                                gpu_preferences_changed = true;
+                            } else if self.gpu_preferences.backtest.len() > 1 {
+                                self.gpu_preferences.backtest.retain(|id| id != adapter);
+                                gpu_preferences_changed = true;
+                            } else {
+                                self.gpu_preferences_status =
+                                    "At least one backtest GPU must remain selected.".to_string();
+                            }
+                        }
+                    }
+                    if gpu_preferences_changed {
+                        match crate::gpu_preferences::save(&self.gpu_preferences) {
+                            Ok(()) => {
+                                self.gpu_preferences_status =
+                                    "GPU selection saved — restart TyphooN Terminal to apply."
+                                        .to_string();
+                                settings_save_after = true;
+                            }
+                            Err(error) => {
+                                self.gpu_preferences_status =
+                                    format!("Could not save GPU selection: {error}");
+                            }
+                        }
+                    }
+                    if !self.gpu_preferences_status.is_empty() {
+                        ui.label(
+                            egui::RichText::new(&self.gpu_preferences_status)
+                                .color(egui::Color32::from_rgb(255, 200, 50))
+                                .small(),
+                        );
+                    }
+                }
+
+                ui.add_space(10.0);
                 ui.heading("Fundamentals Symbol Sources");
                 ui.separator();
                 ui.label(egui::RichText::new("Select which brokers to pull stock tickers from for Yahoo fundamentals scrape.").color(AXIS_TEXT).small());

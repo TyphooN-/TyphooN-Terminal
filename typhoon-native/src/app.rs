@@ -186,6 +186,7 @@ impl TyphooNApp {
         );
         let rt = rt_handle.clone();
         let importing_flag_bg = importing_flag.clone();
+        let gpu_preferences = crate::gpu_preferences::load();
 
         let mut app = Self {
             cache,
@@ -3027,6 +3028,10 @@ impl TyphooNApp {
                 rx
             },
             gpu_indicators: None,
+            gpu_preferences,
+            gpu_adapter_options: Vec::new(),
+            active_gpu_adapter: None,
+            gpu_preferences_status: String::new(),
             indicators_dirty: false,
             metrics_registry: None,
             metrics_start: std::time::Instant::now(),
@@ -3111,18 +3116,75 @@ impl TyphooNApp {
 
         app_background::spawn_background_refresh(&mut app, shared_cache.clone(), importing_flag_bg);
 
-        // Initialize GPU compute from eframe's wgpu device (available when renderer = Wgpu)
+        // Initialize ordinary compute on the renderer's selected adapter, then
+        // create one bounded optimizer worker per selected backtest adapter.
         if let Some(ref render_state) = cc.wgpu_render_state {
+            app.gpu_adapter_options =
+                crate::gpu_preferences::enumerate(&render_state.available_adapters);
+            let (primary, backtest_adapters, fell_back) = crate::gpu_preferences::resolved_ids(
+                &app.gpu_preferences,
+                &app.gpu_adapter_options,
+            );
+            app.active_gpu_adapter = Some(primary.clone());
+            app.gpu_preferences.primary = Some(primary.clone());
+            app.gpu_preferences.backtest = backtest_adapters.clone();
+            if fell_back {
+                app.gpu_preferences_status =
+                    "Saved primary GPU is unavailable; using GPU 0. Restart selection was repaired."
+                        .to_string();
+            }
+            if let Err(error) = crate::gpu_preferences::save(&app.gpu_preferences) {
+                app.gpu_preferences_status = format!("Could not save GPU preferences: {error}");
+            }
             let device = Arc::new(render_state.device.clone());
             let queue = Arc::new(render_state.queue.clone());
             let storage_limit = device.limits().max_storage_buffers_per_shader_stage;
             if storage_limit >= 6 {
                 app.gpu_indicators =
                     Some(gpu_compute::GpuCompute::new(device.clone(), queue.clone()));
-                app.gpu_backtester = Some(gpu_compute::GpuBacktester::new(device, queue));
-                app.log.push_back(LogEntry::info(
-                    "GPU compute initialized (indicators + backtester)",
-                ));
+
+                let mut backtest_devices = Vec::new();
+                for adapter_id in backtest_adapters {
+                    if adapter_id.index == primary.index {
+                        backtest_devices.push((adapter_id.label(), device.clone(), queue.clone()));
+                        continue;
+                    }
+                    let Some(adapter) = render_state.available_adapters.get(adapter_id.index)
+                    else {
+                        continue;
+                    };
+                    if adapter.limits().max_storage_buffers_per_shader_stage < 6 {
+                        app.log.push_back(LogEntry::warn(format!(
+                            "{} skipped for backtesting: storage-buffer limit is below 6",
+                            adapter_id.label()
+                        )));
+                        continue;
+                    }
+                    let descriptor = eframe::wgpu::DeviceDescriptor {
+                        label: Some("TyphooN multi-GPU backtest device"),
+                        required_limits: eframe::wgpu::Limits::default(),
+                        ..Default::default()
+                    };
+                    match pollster::block_on(adapter.request_device(&descriptor)) {
+                        Ok((extra_device, extra_queue)) => backtest_devices.push((
+                            adapter_id.label(),
+                            Arc::new(extra_device),
+                            Arc::new(extra_queue),
+                        )),
+                        Err(error) => app.log.push_back(LogEntry::warn(format!(
+                            "{} skipped for backtesting: {error}",
+                            adapter_id.label()
+                        ))),
+                    }
+                }
+                let pool = gpu_compute::GpuBacktestPool::new(backtest_devices);
+                let pool_names = pool.device_names().collect::<Vec<_>>().join(", ");
+                app.log.push_back(LogEntry::info(format!(
+                    "GPU compute initialized on {}; optimizer GPUs: {}",
+                    primary.label(),
+                    pool_names
+                )));
+                app.gpu_backtester = Some(pool);
             } else {
                 app.log.push_back(LogEntry::warn(format!(
                     "GPU compute disabled: adapter storage-buffer limit {} is below required 6",

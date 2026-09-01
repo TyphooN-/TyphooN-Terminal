@@ -1347,10 +1347,19 @@ impl TyphooNApp {
                 let opt_dim = egui::Color32::from_rgb(100, 100, 120);
 
                 let gpu_available = self.gpu_backtester.is_some();
+                let gpu_count = self
+                    .gpu_backtester
+                    .as_ref()
+                    .map(gpu_compute::GpuBacktestPool::device_count)
+                    .unwrap_or(0);
                 ui.horizontal(|ui| {
                     ui.heading("Strategy Optimizer");
                     if gpu_available {
-                        ui.label(egui::RichText::new("GPU").color(opt_green).strong());
+                        ui.label(
+                            egui::RichText::new(format!("GPU ×{gpu_count}"))
+                                .color(opt_green)
+                                .strong(),
+                        );
                     } else {
                         ui.label(egui::RichText::new("CPU").color(opt_gold));
                     }
@@ -1476,8 +1485,9 @@ impl TyphooNApp {
 
                             if let Some(ref mut bt) = self.gpu_backtester {
                                 let t = std::time::Instant::now();
-                                bt.upload(&closes, &highs, &lows, &combos);
-                                if let Some(results) = bt.evaluate() {
+                                if let Some(results) =
+                                    bt.evaluate_param_grid(&closes, &highs, &lows, &combos)
+                                {
                                     let elapsed = t.elapsed();
                                     self.gpu_opt_results = results;
                                     let mut indexed: Vec<(usize, &gpu_compute::BacktestResult)> =
@@ -1498,7 +1508,8 @@ impl TyphooNApp {
                                     self.gpu_opt_results = sorted_results;
                                     self.gpu_opt_combos = sorted_combos;
                                     self.log.push_back(LogEntry::info(format!(
-                                        "GPU Optimizer: {} combos tested in {:.1}ms ({:.0} combos/sec)",
+                                        "GPU Optimizer on {} GPU(s): {} combos tested in {:.1}ms ({:.0} combos/sec)",
+                                        gpu_count,
                                         combo_count,
                                         elapsed.as_secs_f64() * 1000.0,
                                         combo_count as f64 / elapsed.as_secs_f64()
@@ -1584,7 +1595,8 @@ impl TyphooNApp {
                                         .collect();
 
                                     self.log.push_back(LogEntry::info(format!(
-                                        "NNFX Optimizer: {} combos tested in {:.1}ms ({:.0}/sec) — Fisher+KAMA+ATR+ADX",
+                                        "NNFX Optimizer on {} GPU(s): {} combos tested in {:.1}ms ({:.0}/sec) — Fisher+KAMA+ATR+ADX",
+                                        gpu_count,
                                         combo_count,
                                         elapsed.as_secs_f64() * 1000.0,
                                         combo_count as f64 / elapsed.as_secs_f64()

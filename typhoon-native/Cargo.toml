@@ -44,6 +44,7 @@ egui_commonmark = { workspace = true }
 # need here. Code still imports wgpu types through `eframe::wgpu` to keep the
 # API version paired with egui-wgpu.
 wgpu = { workspace = true, features = ["std", "parking_lot", "vulkan", "wgsl"] }  # Must match egui-wgpu (eframe 0.35 pins wgpu 29)
+pollster = { workspace = true }
 
 # Async runtime (shared with engine). net + io-util serve the hand-rolled
 # /metrics HTTP responder (metrics.rs) that replaced axum. No tokio::fs use
