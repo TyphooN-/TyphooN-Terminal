@@ -2902,6 +2902,7 @@ impl TyphooNApp {
             rt_handle: rt,
             broker_tx,
             broker_rx,
+            broker_msg_backlog: VecDeque::new(),
             broker_connected: false,
             kraken_api_key: String::new(),
             kraken_api_secret: String::new(),

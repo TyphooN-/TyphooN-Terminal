@@ -1,5 +1,59 @@
 use super::*;
 
+#[derive(Debug, Hash, PartialEq, Eq)]
+enum LatestBrokerMsgKey {
+    AlpacaQuote(String),
+    KrakenBookQuote(String),
+    KrakenOrderbook(String),
+    KrakenTicker(String),
+    KrakenEquityQuote(String),
+    Quote(String),
+    WatchlistQuotes,
+    FundamentalsProgress,
+}
+
+fn latest_broker_msg_key(msg: &BrokerMsg) -> Option<LatestBrokerMsgKey> {
+    match msg {
+        BrokerMsg::AlpacaQuote(quote) => {
+            Some(LatestBrokerMsgKey::AlpacaQuote(quote.symbol.clone()))
+        }
+        BrokerMsg::KrakenBookQuoteTick { symbol, .. } => {
+            Some(LatestBrokerMsgKey::KrakenBookQuote(symbol.clone()))
+        }
+        BrokerMsg::KrakenOrderbookUpdate(text) => serde_json::from_str::<serde_json::Value>(text)
+            .ok()
+            .and_then(|value| value["symbol"].as_str().map(str::to_owned))
+            .map(LatestBrokerMsgKey::KrakenOrderbook),
+        BrokerMsg::KrakenWsTicker(ticker) => {
+            Some(LatestBrokerMsgKey::KrakenTicker(ticker.symbol.clone()))
+        }
+        BrokerMsg::KrakenEquityQuote(ticker) => {
+            Some(LatestBrokerMsgKey::KrakenEquityQuote(ticker.symbol.clone()))
+        }
+        BrokerMsg::Quote(symbol, ..) => Some(LatestBrokerMsgKey::Quote(symbol.clone())),
+        BrokerMsg::WatchlistQuotes(_) => Some(LatestBrokerMsgKey::WatchlistQuotes),
+        BrokerMsg::FundamentalsProgress(_) => Some(LatestBrokerMsgKey::FundamentalsProgress),
+        _ => None,
+    }
+}
+
+/// Collapse replaceable live-state messages within one already-bounded frame batch.
+/// Critical lifecycle/results stay lossless and ordered; a replacement occupies its
+/// latest position so it cannot jump ahead of an intervening non-coalescible message.
+fn coalesce_latest_broker_messages(messages: Vec<BrokerMsg>) -> Vec<BrokerMsg> {
+    let mut latest = std::collections::HashMap::<LatestBrokerMsgKey, usize>::new();
+    let mut output: Vec<Option<BrokerMsg>> = Vec::with_capacity(messages.len());
+    for msg in messages {
+        if let Some(key) = latest_broker_msg_key(&msg) {
+            if let Some(old_index) = latest.insert(key, output.len()) {
+                output[old_index] = None;
+            }
+        }
+        output.push(Some(msg));
+    }
+    output.into_iter().flatten().collect()
+}
+
 fn crossed_marker_milestone(before: usize, after: usize, interval: usize) -> bool {
     interval > 0 && after > before && after.is_multiple_of(interval)
 }
@@ -41,7 +95,11 @@ impl TyphooNApp {
             // Tighter cap during broad catch-up: hundreds of BarsFetched arriving
             // while 12k+ symbols are syncing. Even small per-msg work * 48 easily
             // burns 200-600ms of frame time and starves rendering. Leave headroom.
-            if self.total_pending_market_data_fetches() > 200 { 16 } else { 24 }
+            if self.total_pending_market_data_fetches() > 200 {
+                16
+            } else {
+                24
+            }
         } else {
             48
         };
@@ -56,10 +114,24 @@ impl TyphooNApp {
             std::time::Duration::from_millis(8)
         };
         let mut market_data_refill_requested = false;
-        while msgs_drained < broker_drain_max
-            && broker_drain_started.elapsed() < broker_drain_budget
-            && let Ok(msg) = self.broker_rx.try_recv()
+        let mut batch = Vec::with_capacity(broker_drain_max);
+        while batch.len() < broker_drain_max && broker_drain_started.elapsed() < broker_drain_budget
         {
+            if let Some(msg) = self.broker_msg_backlog.pop_front() {
+                batch.push(msg);
+            } else {
+                let Ok(msg) = self.broker_rx.try_recv() else {
+                    break;
+                };
+                batch.push(msg);
+            }
+        }
+        let msgs_received = batch.len();
+        let mut batch: VecDeque<_> = coalesce_latest_broker_messages(batch).into();
+        while broker_drain_started.elapsed() < broker_drain_budget {
+            let Some(msg) = batch.pop_front() else {
+                break;
+            };
             msgs_drained += 1;
             let msg_kind = broker_msg_kind(&msg);
             let msg_started = std::time::Instant::now();
@@ -222,7 +294,7 @@ impl TyphooNApp {
                 }
                 BrokerMsg::AllAssets(assets) => {
                     self.handle_alpaca_all_assets(assets);
-                    market_data_refill_requested = true;  // heavy schedules batched at drain end
+                    market_data_refill_requested = true; // heavy schedules batched at drain end
                 }
                 BrokerMsg::RecentFills(fills) => {
                     self.handle_alpaca_recent_fills(fills);
@@ -1071,6 +1143,10 @@ impl TyphooNApp {
                 );
             }
         }
+        if !batch.is_empty() {
+            batch.append(&mut self.broker_msg_backlog);
+            self.broker_msg_backlog = batch;
+        }
         // A refill walks the broad provider worksets (up to the full 13k xStocks
         // catalog) — running it inline here cost 180-800ms of "broker_drain_ms"
         // on the egui thread even after the saturation gate (the live log showed
@@ -1094,7 +1170,9 @@ impl TyphooNApp {
         perf_after_broker_started = std::time::Instant::now();
         // If we hit the drain cap there are more messages waiting — repaint
         // immediately to process the next batch rather than waiting on the idle tick.
-        if msgs_drained >= broker_drain_max || broker_drain_started.elapsed() >= broker_drain_budget
+        if !self.broker_msg_backlog.is_empty()
+            || msgs_received >= broker_drain_max
+            || broker_drain_started.elapsed() >= broker_drain_budget
         {
             // Throttle live Kraken WS forming-bar updates to ~10 fps.
             // Full immediate repaint is only needed for closed bars or user action.
@@ -1125,8 +1203,61 @@ mod tests {
     #[test]
     fn marker_milestone_logs_only_when_count_crosses_interval() {
         assert!(crossed_marker_milestone(56799, 56800, 100));
-        assert!(!crossed_marker_milestone(56800, 56800, 100));
         assert!(!crossed_marker_milestone(56800, 56800, 0));
+        assert!(!crossed_marker_milestone(56800, 56800, 100));
         assert!(!crossed_marker_milestone(56800, 56801, 100));
+    }
+
+    #[test]
+    fn latest_live_state_replaces_older_value_at_latest_position() {
+        let messages = vec![
+            BrokerMsg::Quote("AAPL".into(), 1.0, 2.0, 1.5),
+            BrokerMsg::Connected("ready".into()),
+            BrokerMsg::Quote("AAPL".into(), 3.0, 4.0, 3.5),
+            BrokerMsg::Quote("MSFT".into(), 5.0, 6.0, 5.5),
+        ];
+
+        let output = coalesce_latest_broker_messages(messages);
+        assert_eq!(output.len(), 3);
+        assert!(matches!(&output[0], BrokerMsg::Connected(value) if value == "ready"));
+        assert!(matches!(
+            &output[1],
+            BrokerMsg::Quote(symbol, bid, ask, last)
+                if symbol == "AAPL" && *bid == 3.0 && *ask == 4.0 && *last == 3.5
+        ));
+        assert!(matches!(&output[2], BrokerMsg::Quote(symbol, ..) if symbol == "MSFT"));
+    }
+
+    #[test]
+    fn lifecycle_and_settlement_messages_remain_lossless_and_ordered() {
+        let messages = vec![
+            BrokerMsg::Connected("one".into()),
+            BrokerMsg::KrakenFetchSettled {
+                symbol: "AAPL".into(),
+                timeframe: "1Hour".into(),
+                success: true,
+            },
+            BrokerMsg::Unresolvable {
+                broker: "Kraken".into(),
+                symbol: "MISSING".into(),
+                timeframe: "1Day".into(),
+                reason: "unsupported".into(),
+            },
+            BrokerMsg::Connected("two".into()),
+        ];
+
+        let output = coalesce_latest_broker_messages(messages);
+        assert_eq!(output.len(), 4);
+        assert!(matches!(&output[0], BrokerMsg::Connected(value) if value == "one"));
+        assert!(matches!(
+            &output[1],
+            BrokerMsg::KrakenFetchSettled { symbol, success, .. }
+                if symbol == "AAPL" && *success
+        ));
+        assert!(matches!(
+            &output[2],
+            BrokerMsg::Unresolvable { symbol, .. } if symbol == "MISSING"
+        ));
+        assert!(matches!(&output[3], BrokerMsg::Connected(value) if value == "two"));
     }
 }

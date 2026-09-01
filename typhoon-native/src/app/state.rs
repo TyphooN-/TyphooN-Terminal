@@ -3843,6 +3843,9 @@ pub struct TyphooNApp {
     pub(crate) broker_tx: mpsc::UnboundedSender<BrokerCmd>,
     /// Receive results from broker task.
     pub(crate) broker_rx: mpsc::UnboundedReceiver<BrokerMsg>,
+    /// Coalesced messages retained when the current frame exhausts its broker
+    /// handling budget. Older entries always precede newly received messages.
+    pub(crate) broker_msg_backlog: VecDeque<BrokerMsg>,
     /// Whether broker is connected.
     pub(crate) broker_connected: bool,
     /// Live account info.
