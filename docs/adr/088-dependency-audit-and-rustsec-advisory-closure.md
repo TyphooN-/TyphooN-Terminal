@@ -445,3 +445,20 @@ declaration or the egui stack upgrades winit. Runtime seeding remains active,
 so this is a duplicate-cost issue rather than weakened hash seeding. The
 `redox_syscall` 0.5.18 exception now names
 its sole owner, `parking_lot_core` 0.9.12.
+
+## 2026-08-31 upstream crate and advisory re-audit
+
+The complete resolved graph was re-audited from the 2026-07-26 owner-verification
+boundary, excluding Zebra and including every active workspace dependency.
+Eighty-six crate names received compatible upstream releases, including current
+crypto/TLS, HTTP, futures, ICU, SQLite, parser, WebAssembly, and target-support
+patches. The only direct requirement change is `wasm-encoder` 0.254 to 0.258;
+TyphooN still enables no defaults or component-model surface.
+
+`cargo audit --deny warnings` scans all 537 packages against 1,233 RustSec
+advisories with no vulnerability, warning, yanked, unmaintained, or accepted
+finding. `.cargo/audit.toml` remains `ignore = []`, and `cargo deny check
+advisories` also passes. Package and duplicate metrics stay at 537 packages,
+500 names, 34 duplicate families, and 37 extra versions; ADR-031 records the
+owner trace, executable duplicate negative control, and the four grouped
+upstream holds. No security fix was deferred and no feature surface was widened.

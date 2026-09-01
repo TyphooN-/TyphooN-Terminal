@@ -637,3 +637,35 @@ extra dependency generation, not weaker hash seeding. Revisit on a winit
 Repeated single-version nodes such as `pest` in `cargo tree -d` are Cargo
 resolver host/target units with different feature sets, not duplicate lockfile
 packages. Cargo metadata remains the source for the true-family metric above.
+
+## 2026-08-31 upstream crate security refresh
+
+The audit boundary was the 2026-07-26 upstream owner re-trace above. A serial
+workspace and targeted resolver sweep refreshed 86 crate names across the
+crypto, TLS, HTTP, async, parser, ICU, SQLite, WebAssembly, and platform-support
+stacks. `wasm-encoder` moved from 0.254 to 0.258 after its core-module-only API
+compiled and tested with `component-model` and all default features still off.
+The remaining updates are lockfile-compatible patch/minor releases; no direct
+feature was widened.
+
+The graph remains **537 packages / 500 unique names / 34 true duplicate
+families / 37 extra versions**. Every `deny.toml` exception still names a
+present exact version. The normal duplicate gate passes, while removing the
+`aes 0.8.4` exception produces a JSON `duplicate` diagnostic and exit 2, so the
+gate remains load-bearing. No new locally removable duplicate family was found.
+
+The unresolved upstream holds are:
+
+- `base64` 0.22.1 versus 0.23.1 remains an HTTP-stack semver boundary;
+- `generic-array` 0.14.7 remains exact-pinned by `crypto-common` 0.1.7 under
+  the current Secret Service backend;
+- wgpu 29 remains paired with the vendored eframe/egui-wgpu 0.35 stack; the
+  egui/commonmark/plot majors require one coordinated GUI migration;
+- `flate2` 1.1.10 is individually resolvable but would add
+  `miniz_oxide` 0.9.1 and `zlib-rs` 0.6.7 for no advisory closure, increasing
+  the supply-chain surface over the clean 1.1.9 graph.
+
+`cargo audit --deny warnings`, `cargo deny check advisories`, the normal and
+negative-control duplicate gates, manifest drift, target/workspace duplicate
+trees, compatible-update dry run, and the workspace check/test/build gates are
+the acceptance suite for this refresh. ADR-088 records the advisory result.
