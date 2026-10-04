@@ -289,6 +289,30 @@ pub(super) fn bytemuck_cast_slice_to_f32(data: &[u8]) -> Vec<f32> {
     bytemuck::cast_slice::<u8, f32>(data).to_vec()
 }
 
+/// Copy a successfully mapped readback range, then release the mapping even
+/// when wgpu 30 reports that the range is unavailable. Drop the view before
+/// unmapping so subsequent dispatches can reuse the staging buffer safely.
+/// Call only after this buffer's map callback has succeeded, with no other
+/// outstanding views or concurrent users of the same staging buffer.
+pub(super) fn read_mapped_f32(
+    buffer: &wgpu::Buffer,
+    slice: wgpu::BufferSlice<'_>,
+) -> Option<Vec<f32>> {
+    let result = match slice.get_mapped_range() {
+        Ok(data) => Some(bytemuck_cast_slice_to_f32(&data)),
+        Err(error) => {
+            tracing::warn!(%error, "GPU readback range unavailable");
+            None
+        }
+    };
+    buffer.unmap();
+    result
+}
+
+#[cfg(test)]
+#[path = "gpu_compute/readback_tests.rs"]
+mod readback_tests;
+
 // ─── WGSL Compute Shaders ────────────────────────────────────────────────────
 
 // ─── Additional Indicator Shaders ────────────────────────────────────────────

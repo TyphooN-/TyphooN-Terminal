@@ -82,14 +82,15 @@ fn emit_i32_const_expression() {
 
 #[test]
 fn emit_f64_const_expression() {
-    let body = vec![IrStmt::Expr(IrExpr::F64Const(3.14))];
+    let value = std::f64::consts::PI;
+    let body = vec![IrStmt::Expr(IrExpr::F64Const(value))];
     let module = module_with_body(body);
     let bytes = emit_wasm(&module).expect("should emit wasm");
     assert_eq!(&bytes[0..4], &WASM_MAGIC);
-    // The f64 value 3.14 should appear as IEEE 754 bytes somewhere in the binary
-    let f64_bytes = 3.14_f64.to_le_bytes();
+    // The f64 value should appear as IEEE 754 bytes somewhere in the binary.
+    let f64_bytes = value.to_le_bytes();
     let found = bytes.windows(8).any(|w| w == f64_bytes);
-    assert!(found, "f64 constant 3.14 not found in WASM binary");
+    assert!(found, "f64 constant PI not found in WASM binary");
 }
 
 #[test]

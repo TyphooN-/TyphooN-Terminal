@@ -1,6 +1,6 @@
 //! Bespoke OHLC/midpoint GPU indicator methods.
 
-use super::{GpuCompute, bytemuck_cast_slice, bytemuck_cast_slice_to_f32, wgpu};
+use super::{GpuCompute, bytemuck_cast_slice, read_mapped_f32, wgpu};
 
 impl GpuCompute {
     /// Compute CCI on GPU from OHLC (computes typical price internally). Parallel.
@@ -71,10 +71,7 @@ impl GpuCompute {
         if rx.recv().ok()?.is_err() {
             return None;
         }
-        let data = slice.get_mapped_range();
-        let result = bytemuck_cast_slice_to_f32(&data);
-        drop(data);
-        rb_buf.unmap();
+        let result = read_mapped_f32(rb_buf, slice)?;
         Some(result)
     }
     /// Compute Fisher Transform on GPU. Returns [fisher, trigger] × bar_count.
@@ -146,10 +143,7 @@ impl GpuCompute {
         if rx.recv().ok()?.is_err() {
             return None;
         }
-        let data = slice.get_mapped_range();
-        let result = bytemuck_cast_slice_to_f32(&data);
-        drop(data);
-        rb_buf.unmap();
+        let result = read_mapped_f32(rb_buf, slice)?;
         Some(result)
     }
 }

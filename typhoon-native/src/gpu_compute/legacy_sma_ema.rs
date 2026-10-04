@@ -1,6 +1,6 @@
 //! Legacy SMA/EMA GPU dispatch and readback methods.
 
-use super::{GpuCompute, Indicator, bytemuck_cast_slice, bytemuck_cast_slice_to_f32, wgpu};
+use super::{GpuCompute, Indicator, bytemuck_cast_slice, read_mapped_f32, wgpu};
 
 impl GpuCompute {
     /// Compute SMA on GPU for a bar range (reuses uploaded OHLC buffer).
@@ -153,10 +153,7 @@ impl GpuCompute {
             .ok();
 
         if rx.recv().ok()?.is_ok() {
-            let data = slice.get_mapped_range();
-            let result: Vec<f32> = bytemuck_cast_slice_to_f32(&data);
-            drop(data);
-            rb_buf.unmap();
+            let result: Vec<f32> = read_mapped_f32(rb_buf, slice)?;
             Some(result)
         } else {
             None

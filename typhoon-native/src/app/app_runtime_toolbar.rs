@@ -56,6 +56,21 @@ fn render_account_chip(ui: &mut egui::Ui, text: String, color: egui::Color32, is
     }
 }
 
+/// Reserve a separate full-width status row. Right-to-left preserves the status
+/// and account ordering; wrapping lets the panel grow instead of overprinting
+/// the controls or the chart tabs when connections/accounts fill the row.
+fn render_toolbar_status_row<R>(
+    ui: &mut egui::Ui,
+    add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<R> {
+    let size = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
+    ui.allocate_ui_with_layout(
+        size,
+        egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true),
+        add_contents,
+    )
+}
+
 #[allow(deprecated)]
 impl TyphooNApp {
     pub(super) fn render_symbol_timeframe_toolbar(&mut self, root_ui: &mut egui::Ui) {
@@ -381,7 +396,9 @@ impl TyphooNApp {
                             );
                         }
 
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    });
+
+                    render_toolbar_status_row(ui, |ui| {
                             ui.label(egui::RichText::new("~").color(AXIS_TEXT).small());
                             ui.separator();
                             // Determine if we have any data source (broker, API keys, cache)
@@ -575,7 +592,6 @@ impl TyphooNApp {
                                         .small(),
                                 );
                             }
-                        });
                     });
                 });
     }
@@ -674,6 +690,9 @@ impl TyphooNApp {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
 
 #[cfg(test)]
 mod session_colour_tests {

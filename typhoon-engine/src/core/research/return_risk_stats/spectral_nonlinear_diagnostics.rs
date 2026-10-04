@@ -295,16 +295,10 @@ pub fn compute_cordim_snapshot(
     let vecs: Vec<[f64; 3]> = (0..nv)
         .map(|i| [z[i], z[i + tau], z[i + 2 * tau]])
         .collect();
-    // Choose log-spaced radii ε between 0.1 and 2.0 (standardised units), 10 points
-    let log_radii: Vec<f64> = (0..10)
-        .map(|i| -1.0 + (i as f64) * (0.3010 / 10.0 * 10.0))
-        .collect(); // log10 spacing 0.0..0.3 would be too narrow
-    // Simpler: ε in {0.10, 0.14, 0.20, 0.28, 0.40, 0.56, 0.79, 1.12, 1.58, 2.24} (geometric)
+    // Sample ten radii logarithmically: 0.1 * 10^(i / 10), i = 0..9.
     let radii: Vec<f64> = (0..10)
         .map(|i| 0.10 * (10f64.powf(i as f64 / 10.0)))
-        .collect(); // log10-spaced 0.1 → 10^(0.9) ≈ 0.79 ... actually goes to 1.0
-    // Use that set.
-    let _ = log_radii; // keep unused (prototype kept for docs)
+        .collect();
     let nv_f = (nv * (nv - 1)) as f64; // denominator for C(ε): pairs (i<j)
     let mut log_eps: Vec<f64> = Vec::new();
     let mut log_c: Vec<f64> = Vec::new();

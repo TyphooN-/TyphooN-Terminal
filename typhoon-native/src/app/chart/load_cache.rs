@@ -30,6 +30,50 @@ fn chart_apply_live_tick_anchor(
     }
 }
 
+/// Chart cells — (bare symbol, timeframe suffix) → reported cache key — whose "No
+/// chart data found" warning `load` already logged. Background loads retry an empty
+/// cell until it has bars (the MTF Grid fill every second while the window is
+/// visible), and `LogEntry` mirrors to tracing even when the caller discards the
+/// log, so every retry used to repeat the same WARN. A cell warns again once its key
+/// changes or after it has loaded bars; the map is cleared at the cap to stay bounded.
+struct MissingChartDataWarnings(std::collections::BTreeMap<(String, &'static str), String>);
+
+/// Far above the cells one MTF Grid fill pass can probe (`MTF_GRID_FILL_PER_BATCH`).
+const MISSING_CHART_DATA_WARNINGS_CAP: usize = 1024;
+
+static MISSING_CHART_DATA_WARNINGS: std::sync::Mutex<MissingChartDataWarnings> =
+    std::sync::Mutex::new(MissingChartDataWarnings::new());
+
+impl MissingChartDataWarnings {
+    const fn new() -> Self {
+        Self(std::collections::BTreeMap::new())
+    }
+
+    /// Whether a load of `symbol` × `tf` that found no bars under `key` should warn.
+    fn should_warn(&mut self, symbol: &str, tf: &'static str, key: &str) -> bool {
+        let cell = (symbol.to_string(), tf);
+        if self.0.get(&cell).is_some_and(|reported| reported == key) {
+            return false;
+        }
+        if self.0.len() >= MISSING_CHART_DATA_WARNINGS_CAP {
+            self.0.clear();
+        }
+        self.0.insert(cell, key.to_string());
+        true
+    }
+
+    /// The cell has bars again, so its next miss is reported.
+    fn loaded(&mut self, symbol: &str, tf: &'static str) {
+        self.0.remove(&(symbol.to_string(), tf));
+    }
+}
+
+fn missing_chart_data_warnings() -> std::sync::MutexGuard<'static, MissingChartDataWarnings> {
+    MISSING_CHART_DATA_WARNINGS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 pub(crate) trait ChartDataLoad {
     fn should_reload_for_bar_fetch(&self, symbol: &str, timeframe: &str, source: &str) -> bool;
     fn latest_quote_bar_from_cache(cache: &SqliteCache, symbol: &str) -> Option<Bar>;
@@ -1143,6 +1187,7 @@ impl ChartDataLoad for ChartState {
                         prev_ms
                     );
                 }
+                missing_chart_data_warnings().loaded(&bare_sym, tf);
                 return;
             }
         }
@@ -1427,11 +1472,16 @@ impl ChartDataLoad for ChartState {
         let quote_overlaid = self.apply_quote_cache_overlay(cache, &bare_sym);
 
         if self.bars.is_empty() {
-            log.push_back(LogEntry::warn(format!(
-                "No chart data found for key '{}'",
-                key
-            )));
+            if missing_chart_data_warnings().should_warn(&bare_sym, tf, &key) {
+                log.push_back(LogEntry::warn(format!(
+                    "No chart data found for key '{}'",
+                    key
+                )));
+            } else {
+                tracing::debug!("No chart data found for key '{}' (already reported)", key);
+            }
         } else {
+            missing_chart_data_warnings().loaded(&bare_sym, tf);
             self.view_offset = self.bars.len().saturating_sub(1) + CHART_RIGHT_MARGIN;
             self.compute_indicators_gpu(gpu);
             self.compute_mtf_sma(cache);
@@ -1469,3 +1519,6 @@ impl ChartDataLoad for ChartState {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

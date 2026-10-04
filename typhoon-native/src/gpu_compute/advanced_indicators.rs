@@ -177,10 +177,7 @@ impl GpuCompute {
         if rx.recv().ok()?.is_err() {
             return None;
         }
-        let data = slice.get_mapped_range();
-        let result = bytemuck_cast_slice_to_f32(&data);
-        drop(data);
-        rb_buf.unmap();
+        let result = read_mapped_f32(rb_buf, slice)?;
         Some(result)
     }
 }

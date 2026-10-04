@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use super::{
     BACKTEST_EVAL_SHADER, MONTE_CARLO_SHADER, NNFX_EVAL_SHADER, ROBUSTNESS_SHADER,
-    WALK_FORWARD_SHADER, bytemuck_cast_slice, bytemuck_cast_slice_to_f32, wgpu,
+    WALK_FORWARD_SHADER, bytemuck_cast_slice, read_mapped_f32, wgpu,
 };
 
 /// Result of a single parameter combination backtest.
@@ -391,10 +391,7 @@ impl GpuBacktester {
         if rx.recv().ok()?.is_err() {
             return None;
         }
-        let data = slice.get_mapped_range();
-        let floats = bytemuck_cast_slice_to_f32(&data);
-        drop(data);
-        staging.unmap();
+        let floats = read_mapped_f32(staging, slice)?;
 
         let mut results = Vec::with_capacity(self.combo_count as usize);
         for i in 0..self.combo_count as usize {
@@ -568,10 +565,7 @@ impl GpuBacktester {
         if rx.recv().ok()?.is_err() {
             return None;
         }
-        let data = slice.get_mapped_range();
-        let floats = bytemuck_cast_slice_to_f32(&data);
-        drop(data);
-        staging.unmap();
+        let floats = read_mapped_f32(staging, slice)?;
 
         let mut results = Vec::with_capacity(nc as usize);
         for i in 0..nc as usize {
@@ -720,10 +714,7 @@ impl GpuBacktester {
         if rx.recv().ok()?.is_err() {
             return None;
         }
-        let data = slice.get_mapped_range();
-        let mut equities: Vec<f32> = bytemuck_cast_slice_to_f32(&data).to_vec();
-        drop(data);
-        staging.unmap();
+        let mut equities: Vec<f32> = read_mapped_f32(&staging, slice)?;
 
         equities.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
         Some(equities)

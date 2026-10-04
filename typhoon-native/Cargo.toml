@@ -21,8 +21,8 @@ typhoon-broker-runtime = { workspace = true }
 # multi-language indicator transpiler (indicator compilation + execution)
 typhoon-transpiler = { workspace = true }
 
-# Native GPU UI — latest stable egui ecosystem (2026-03-27)
-eframe = { workspace = true, features = ["default_fonts", "wayland", "wgpu_no_default_features", "x11"] }
+# Native GPU UI — egui 0.36 / wgpu 30, with browser links explicitly retained.
+eframe = { workspace = true, features = ["default_fonts", "links", "wayland", "wgpu_no_default_features", "x11"] }
 egui = { workspace = true, features = ["default_fonts"] }
 egui_plot = { workspace = true }
 # News article rendering: markdown viewer (paragraphs/links/headings/inline images)
@@ -43,7 +43,7 @@ egui_commonmark = { workspace = true }
 # TyphooN is a desktop app, so enable only the native Linux renderer surface we
 # need here. Code still imports wgpu types through `eframe::wgpu` to keep the
 # API version paired with egui-wgpu.
-wgpu = { workspace = true, features = ["std", "parking_lot", "vulkan", "wgsl"] }  # Must match egui-wgpu (eframe 0.35 pins wgpu 29)
+wgpu = { workspace = true, features = ["std", "parking_lot", "vulkan", "wgsl"] }  # Must match egui-wgpu (eframe 0.36 pins wgpu 30)
 pollster = { workspace = true }
 
 # Async runtime (shared with engine). net + io-util serve the hand-rolled

@@ -42,12 +42,12 @@ skip = [
     { crate = "windows-sys@0.52.0", reason = "winit, glutin, arboard, and ring target support still require windows-sys 0.52" },
 
     # Current GPU consumers span internal utility-crate generations.
-    { crate = "foldhash@0.1.5", reason = "wgpu 29 gpu-descriptor path still uses hashbrown 0.15" },
-    { crate = "hashbrown@0.15.5", reason = "wgpu 29 gpu-descriptor still requires hashbrown 0.15" },
-    { crate = "hashbrown@0.16.1", reason = "wgpu 29 still requires hashbrown 0.16 beside current indexmap/rusqlite" },
-    { crate = "rustc-hash@1.1.0", reason = "wgpu 29 naga and wgpu-core still require rustc-hash 1" },
+    { crate = "hashbrown@0.16.1", reason = "wgpu 30 target-specific gpu-allocator 0.28 still requires hashbrown 0.16; unblock when gpu-allocator migrates" },
+    { crate = "rustc-hash@1.1.0", reason = "wgpu 30 naga, naga-types, and wgpu-core still require rustc-hash 1; unblock on their utility migration" },
 
     # Independent current upstream stacks have not converged yet.
+    { crate = "miniz_oxide@0.8.9", reason = "png 0.18.1 requires miniz_oxide 0.8 while current flate2 1.1.10 requires 0.9; unblock on png migration (ADR-031)" },
+    { crate = "pollster@0.4.0", reason = "rfd 0.17.2 requires pollster 0.4 while eframe 0.36.2 uses 1; unblock on rfd migration (ADR-031)" },
 
     { crate = "getrandom@0.3.4", reason = "winit 0.30.13's Wayland edge enables ahash defaults beside no-rng; unblock on a fixed winit 0.30 patch or egui-stack upgrade" },
     { crate = "r-efi@5.3.0", reason = "winit 0.30.13's ahash default edge retains getrandom 0.3 target support and r-efi 5" },

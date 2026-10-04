@@ -891,13 +891,15 @@ fn nav_typography_helpers_exist() {
     let fonts = egui::FontDefinitions::default();
     ctx.set_fonts(fonts);
 
-    let _ = ctx.run_ui(Default::default(), |ui| {
+    let mut output = ctx.run_ui(Default::default(), |ui| {
         egui::CentralPanel::default().show(ui, |ui| {
             nav_primary(ui, "TEST");
             nav_secondary(ui, "123.45");
             nav_muted(ui, "Yahoo");
         });
     });
+    // Headless interaction proof: there is deliberately no texture painter.
+    output.textures_delta.clear();
 }
 
 #[test]
@@ -968,7 +970,7 @@ fn market_depth_and_volume_profile_render_helpers_are_callable() {
     };
 
     let ctx = egui::Context::default();
-    let _ = ctx.run_ui(Default::default(), |ui| {
+    let mut output = ctx.run_ui(Default::default(), |ui| {
         egui::CentralPanel::default().show(ui, |ui| {
             let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(200.0, 120.0));
             let painter = ui.painter();
@@ -976,6 +978,8 @@ fn market_depth_and_volume_profile_render_helpers_are_callable() {
             draw_volume_profile(painter, &profile, rect);
         });
     });
+    // These helpers are exercised without submitting shapes to a GPU painter.
+    output.textures_delta.clear();
 }
 
 #[test]
@@ -1493,7 +1497,7 @@ fn armed_click_gate_over_central_panel() {
             }),
             _ => {}
         }
-        let _ = ctx.run_ui(input, |root_ui| {
+        let mut output = ctx.run_ui(input, |root_ui| {
             let ctx = root_ui.ctx().clone();
             egui::Panel::top("toolbar").show(root_ui, |ui| {
                 ui.label("toolbar");
@@ -1527,6 +1531,8 @@ fn armed_click_gate_over_central_panel() {
                 }
             });
         });
+        // No renderer is attached to this headless pointer-input test.
+        output.textures_delta.clear();
     }
     println!("per-phase (phase, wants_pointer, is_using, layer): {per_phase:?}");
     let (raw_clicked, wants_pointer, interact_pos, layer, widget_clicked) =

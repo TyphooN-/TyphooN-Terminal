@@ -1,6 +1,6 @@
 # eframe: the [`egui`](https://github.com/emilk/egui) framework
 
-> **TyphooN-Terminal local patch** (vendored copy of eframe 0.35.0, wired via
+> **TyphooN-Terminal local patch** (vendored copy of eframe 0.36.2, wired via
 > `[patch.crates-io]` in the workspace `Cargo.toml`):
 >
 > **Redraw-starvation watchdog** — Wayland compositors withhold frame

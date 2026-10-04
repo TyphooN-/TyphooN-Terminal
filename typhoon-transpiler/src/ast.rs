@@ -250,7 +250,10 @@ mod tests {
     #[test]
     fn expr_variants() {
         assert!(matches!(Expr::IntLit(42), Expr::IntLit(42)));
-        assert!(matches!(Expr::FloatLit(3.14), Expr::FloatLit(_)));
+        assert!(matches!(
+            Expr::FloatLit(std::f64::consts::PI),
+            Expr::FloatLit(_)
+        ));
         assert!(matches!(
             Expr::StringLit("hello".into()),
             Expr::StringLit(_)

@@ -669,3 +669,324 @@ The unresolved upstream holds are:
 negative-control duplicate gates, manifest drift, target/workspace duplicate
 trees, compatible-update dry run, and the workspace check/test/build gates are
 the acceptance suite for this refresh. ADR-088 records the advisory result.
+
+## 2026-10-03 complete upstream refresh and workspace deduplication
+
+**Date:** 2026-10-03
+
+**Status:** Verified in isolated checkout; independent acceptance review and integration pending
+
+**Updates:** ADR-031/088's 2026-08-31 version ceilings and blocker list (not their historical verification records)
+
+### Scope and evidence
+
+Inspect all 8 Cargo manifests: the root, all six workspace members,
+and the vendored eframe manifest, including normal, development, build,
+target-specific, and optional dependencies. The tracked repository has one
+Cargo lockfile and no other package-manager manifest/lockfile or CI dependency
+pin surface. Query the live crates.io sparse index for each upstream name,
+including disabled vendor dependencies and names removed during this pass.
+
+The complete inventory is [dependency-inventory-2026-10-03.csv](../dependency-inventory-2026-10-03.csv):
+499 unique upstream names, source URLs, checked-at timestamps, baseline and
+selected versions, manifest scopes, and the actual parent requirements for
+retained older versions. Query errors: 0. "Latest" means newest
+non-yanked stable SemVer release; prereleases are not silently adopted and
+hyphens in build metadata are not misclassified as prereleases. Target-only
+packages in Cargo.lock are counted even when they are not built on Linux.
+
+### Decision
+
+Upgrade every direct workspace upstream dependency to the latest stable
+release line. Preserve feature minimality and behavior. Keep wgpu, egui,
+eframe, plot and CommonMark version-compatible as one coordinated migration.
+Keep exact, owner-documented exceptions only for real upstream version splits;
+do not fork dependencies or substitute incompatible types just to reduce a count.
+
+Major/minor transitions:
+
+| Dependency | Previous | Selected |
+|---|---|---|
+| eframe / egui / egui_extras | 0.35.0 | 0.36.2 |
+| egui_plot | 0.36.0 | 0.37.0 |
+| egui_commonmark / backend | 0.24.0 | 0.25.0 |
+| wgpu / naga stack | 29.0.4 | 30.0.1 |
+| pollster | 0.4.0 direct | 1.0.1 direct |
+| zstd | 0.13.3 | 0.14.0 |
+| base64 | 0.22.1 | 0.23.1 |
+| wasm-encoder | 0.258.0 | 0.261.0 |
+| pest / pest_derive | 2.8 requirement | 2.9 requirement (2.9.2 resolved) |
+
+All 46 distinct direct workspace upstream crates resolve their latest
+stable release. Compatible patch/minor updates refresh the rest of the graph;
+the CSV records every transition, rather than selecting a few headline crates.
+The previously member-local `tempfile` and platform Secret Service store
+requirements now inherit the workspace table, preserving their feature sets.
+
+#### Preserve native rendering and GPU readback
+
+Re-vendor eframe 0.36.2 from its crates.io archive; its SHA-256 is
+`55ad41fac6e3149abb4866e93df37dbd33baa95db525c3368c944584e95a5dc2`,
+matching the registry checksum. Preserve the local watchdog only in the same
+four native source files listed in vendor/eframe/README.md. Adapt upstream's
+`run_ui` to `show_ui` rename while retaining `!background_tick`: hidden ticks
+must execute logic without UI, painting or swapchain presentation. Preserve
+upstream's removal of `ControlFlow::Poll` on a requested redraw to avoid
+Wayland callback-starvation busy loops. Background tick throttling stays 250ms,
+with the 1s starvation threshold unchanged.
+
+Eframe 0.36 makes browser links optional; enable `links` explicitly to preserve
+existing news/help hyperlinks. Do not re-enable default GPU backends, HTTP image
+loaders or other unused convenience features.
+
+Wgpu 30 makes `get_mapped_range` return a Result. Migrate all eleven readback
+sites to one helper that copies successful data and drops the view before
+unmapping. Its callers own an established mapping after a successful map
+callback, with no outstanding views or concurrent staging-buffer users. An
+unavailable range within that mapping returns None with a diagnostic; both
+supported paths release the mapping for subsequent dispatches. Passing an
+already-unmapped buffer violates this precondition and is not a supported
+failure case. Add explicit Vulkan success/remap and mapped-invalid-range proofs.
+These tests are ignored in the
+portable default suite only because a Vulkan device is required; the verification
+run explicitly executes them. Three headless egui interaction tests now clear
+their deliberately unpainted texture deltas, as required by egui 0.36; runtime
+rendering continues to hand deltas to the upstream painter.
+
+#### Dedupe results and tradeoffs
+
+| Metric (whole lockfile, including target support) | Before | After |
+|---|---:|---:|
+| Packages | 537 | 534 |
+| Unique names | 500 | 497 |
+| True duplicate families | 34 | 35 |
+| Extra versions | 37 | 37 |
+
+The initial blanket cargo update introduced Windows 0.59/0.60 and a second
+windows-targets generation. Precise resolver updates to windows-sys 0.61.2
+satisfy rustix/quinn-udp's broad upstream ranges and remove those avoidable
+splits. The GPU migration removes gpu-descriptor and its hashbrown 0.15 /
+foldhash 0.1 island. The HTTP-stack base64 0.23 migration clears the old direct
+hold without adding a second base64 version.
+
+Latest upstream behavior also introduces unavoidable current-generation splits:
+PNG 0.18.1 still requires miniz_oxide 0.8 whereas flate2 1.1.10 requires 0.9;
+rfd 0.17.2 still requires pollster 0.4 whereas eframe 0.36 requires 1.0.
+Retain both latest owners instead of downgrading them purely for a cosmetic
+count. Do not claim the duplicate-family count fell: it increases by one,
+while package count falls by three and extra-version count is unchanged.
+
+`deny.toml` still denies multiple versions by default. Remove the obsolete
+foldhash 0.1/hashbrown 0.15 exceptions; record exact miniz_oxide 0.8.9 and
+pollster 0.4.0 owner constraints. Do not add advisory ignores. The normal
+bans gate passes; deleting only the aes 0.8.4 exception in a temporary config
+produces an actual duplicate diagnostic and exit 2.
+
+### Why retained crates cannot move independently
+
+The table below covers **every older resolved version** relative to its current
+latest stable upstream release, including duplicate lines and target-only crates.
+Each parent requirement is taken from Cargo metadata for this exact graph.
+These are semver/API constraints, not claims that newer upstream releases do
+not exist. Unblock a row by upgrading its named parent(s) to a release whose
+requirements accept the new line, then re-run resolver, behavioral tests and
+advisory/duplicate gates. A direct override does not relax another crate's
+manifest requirement; adding a second unused latest version is not an upgrade.
+Where a named parent is itself constrained, follow its own row below.
+
+Specific holds:
+
+- **Secret Service old RustCrypto:** dbus-secret-service 4.1.0 remains the latest
+  backend behind dbus-secret-service-keyring-store 1.0.1. Its AES/CBC/HKDF/SHA2
+  line owns generic-array 0.14. `crypto-common 0.1.7` pins exactly `=0.14.7`:
+  an explicit offline precise 0.14.9 probe fails with exit 101. Removal needs
+  an upstream backend migration, not changes to credential encryption or formats.
+- **Winit/platform support:** winit 0.30.13 is latest stable. Its Smithay 0.19,
+  old Objective-C and Redox edges remain distinct from newer clipboard/UI
+  target support. The winit ahash default edge still activates getrandom 0.3
+  despite requesting no-rng. Keep clipboard, Wayland and X11 functionality;
+  await parent migrations rather than add new forks or remove supported behavior.
+- **Graphics/text:** egui/wgpu are now latest; their font/CPU-rendering utilities
+  and target-specific gpu-allocator still impose older requirements shown below.
+- **HTTP/HTML/images/build tooling:** latest reqwest, scraper, image, Wayland
+  scanner and other direct owners have not yet accepted every latest child.
+  These require owner releases, not blanket patches. Advisory scans below
+  must stay unignored and fail closed if a retained version becomes vulnerable.
+
+| Retained version | Latest stable | Blocking parent requirements / owner-release trigger |
+|---|---|---|
+| `accesskit@0.24.1` | `0.25.1` | `egui@0.36.2 requires ^0.24.1` |
+| `aes@0.8.4` | `0.9.3` | `dbus-secret-service@4.1.0 requires ^0.8` |
+| `allocator-api2@0.2.21` | `0.4.0` | `hashbrown@0.16.1 requires ^0.2.9` |
+| `bit-set@0.10.0` | `0.11.1` | `naga@30.0.1 requires ^0.10`; `wgpu-core@30.0.1 requires ^0.10` |
+| `bit-vec@0.9.1` | `0.10.1` | `bit-set@0.10.0 requires ^0.9.1`; `wgpu-core@30.0.1 requires ^0.9.1` |
+| `bitflags@1.3.2` | `2.13.2` | `core-graphics-types@0.1.3 requires ^1.0`; `core-graphics@0.23.2 requires ^1.0`; `redox_syscall@0.4.1 requires ^1.1.0` |
+| `block-buffer@0.10.4` | `0.12.1` | `digest@0.10.7 requires ^0.10` |
+| `block-padding@0.3.3` | `0.4.2` | `dbus-secret-service@4.1.0 requires ^0.3`; `inout@0.1.4 requires ^0.3` |
+| `block2@0.5.1` | `0.6.2` | `objc2-app-kit@0.2.2 requires ^0.5.1`; `objc2-cloud-kit@0.2.2 requires ^0.5.1`; `objc2-contacts@0.2.2 requires ^0.5.1`; `objc2-core-data@0.2.2 requires ^0.5.1`; `objc2-core-image@0.2.2 requires ^0.5.1`; `objc2-core-location@0.2.2 requires ^0.5.1`; `objc2-foundation@0.2.2 requires ^0.5.1`; `objc2-link-presentation@0.2.2 requires ^0.5.1`; `objc2-metal@0.2.2 requires ^0.5.1`; `objc2-quartz-core@0.2.2 requires ^0.5.1`; `objc2-ui-kit@0.2.2 requires ^0.5.1`; `objc2-uniform-type-identifiers@0.2.2 requires ^0.5.1`; `objc2-user-notifications@0.2.2 requires ^0.5.1`; `winit@0.30.13 requires ^0.5.1` |
+| `calloop@0.13.0` | `0.14.5` | `calloop-wayland-source@0.3.0 requires ^0.13.0`; `smithay-client-toolkit@0.19.2 requires ^0.13.0`; `winit@0.30.13 requires ^0.13.0` |
+| `calloop-wayland-source@0.3.0` | `0.4.1` | `smithay-client-toolkit@0.19.2 requires ^0.3.0` |
+| `cbc@0.1.2` | `0.2.1` | `dbus-secret-service@4.1.0 requires ^0.1` |
+| `cipher@0.4.4` | `0.5.2` | `aes@0.8.4 requires ^0.4.2`; `cbc@0.1.2 requires ^0.4.2` |
+| `core-foundation@0.9.4` | `0.10.1` | `core-graphics-types@0.1.3 requires ^0.9.4`; `core-graphics@0.23.2 requires ^0.9`; `winit@0.30.13 requires ^0.9.3` |
+| `core-graphics@0.23.2` | `0.25.0` | `winit@0.30.13 requires ^0.23.1` |
+| `core-graphics-types@0.1.3` | `0.2.0` | `core-graphics@0.23.2 requires ^0.1` |
+| `cpufeatures@0.2.17` | `0.3.1` | `aes@0.8.4 requires ^0.2`; `sha2@0.10.9 requires ^0.2` |
+| `crypto-common@0.1.7` | `0.2.2` | `cipher@0.4.4 requires ^0.1.6`; `digest@0.10.7 requires ^0.1.3` |
+| `cssparser@0.37.0` | `0.38.0` | `scraper@0.27.0 requires ^0.37.0`; `selectors@0.38.0 requires ^0.37` |
+| `digest@0.10.7` | `0.11.3` | `hmac@0.12.1 requires ^0.10,^0.10.3`; `sha2@0.10.9 requires ^0.10.7` |
+| `downcast-rs@1.2.1` | `2.0.2` | `wayland-backend@0.3.17 requires ^1.2` |
+| `enum-map@2.7.3` | `3.1.0` | `egui_extras@0.36.2 requires ^2.7` |
+| `enum-map-derive@0.17.0` | `1.0.1` | `enum-map@2.7.3 requires ^0.17.0` |
+| `fax@0.2.7` | `0.3.0` | `tiff@0.11.3 requires ^0.2.6` |
+| `fearless_simd@0.4.1` | `1.0.0` | `vello_common@0.1.0 requires ^0.4.0` |
+| `generic-array@0.14.7` | `1.4.5` | `block-buffer@0.10.4 requires ^0.14`; `block-padding@0.3.3 requires ^0.14`; `crypto-common@0.1.7 requires =0.14.7`; `inout@0.1.4 requires ^0.14` |
+| `getrandom@0.2.17` | `0.4.3` | `ring@0.17.14 requires ^0.2.10` |
+| `getrandom@0.3.4` | `0.4.3` | `ahash@0.8.12 requires ^0.3.1` |
+| `glifo@0.2.0` | `0.4.0` | `vello_cpu@0.1.0 requires ^0.2.0` |
+| `glow@0.17.0` | `0.18.0` | `egui_glow@0.36.2 requires ^0.17.0` |
+| `harfrust@0.12.0` | `0.13.3` | `epaint@0.36.2 requires ^0.12.0` |
+| `hashbrown@0.16.1` | `0.17.1` | `gpu-allocator@0.28.0 requires ^0.16.0` |
+| `hkdf@0.12.4` | `0.13.0` | `dbus-secret-service@4.1.0 requires ^0.12` |
+| `hmac@0.12.1` | `0.13.0` | `hkdf@0.12.4 requires ^0.12.1` |
+| `html5ever@0.39.0` | `0.40.1` | `scraper@0.27.0 requires ^0.39.0` |
+| `inout@0.1.4` | `0.2.2` | `cipher@0.4.4 requires ^0.1` |
+| `jni-sys@0.3.1` | `0.4.1` | `ndk-sys@0.6.0+11769913 requires ^0.3.0`; `ndk@0.9.0 requires ^0.3` |
+| `libloading@0.8.9` | `0.9.0` | `ash@0.38.0+1.3.281 requires ^0.8`; `dlib@0.5.3 requires >=0.7, <0.9`; `glutin@0.32.3 requires ^0.8.0`; `wgpu-hal@30.0.1 requires ^0.8`; `x11rb@0.13.2 requires ^0.8.0` |
+| `linux-raw-sys@0.4.15` | `0.12.1` | `rustix@0.38.44 requires ^0.4.14` |
+| `markup5ever@0.39.0` | `0.40.0` | `html5ever@0.39.0 requires ^0.39` |
+| `miniz_oxide@0.8.9` | `0.9.1` | `png@0.18.1 requires ^0.8` |
+| `moxcms@0.8.1` | `0.9.1` | `image@0.25.10 requires ^0.8.0` |
+| `num-bigint@0.4.8` | `0.5.1` | `num-rational@0.4.2 requires ^0.4.0`; `num@0.4.3 requires ^0.4.5` |
+| `objc2@0.5.2` | `0.6.4` | `block2@0.5.1 requires ^0.5.2`; `objc2-app-kit@0.2.2 requires ^0.5.2`; `objc2-cloud-kit@0.2.2 requires ^0.5.2`; `objc2-contacts@0.2.2 requires ^0.5.2`; `objc2-core-data@0.2.2 requires ^0.5.2`; `objc2-core-image@0.2.2 requires ^0.5.2`; `objc2-core-location@0.2.2 requires ^0.5.2`; `objc2-foundation@0.2.2 requires ^0.5.2`; `objc2-link-presentation@0.2.2 requires ^0.5.2`; `objc2-metal@0.2.2 requires ^0.5.2`; `objc2-quartz-core@0.2.2 requires ^0.5.2`; `objc2-symbols@0.2.2 requires ^0.5.2`; `objc2-ui-kit@0.2.2 requires ^0.5.2`; `objc2-uniform-type-identifiers@0.2.2 requires ^0.5.2`; `objc2-user-notifications@0.2.2 requires ^0.5.2`; `winit@0.30.13 requires ^0.5.2` |
+| `objc2-app-kit@0.2.2` | `0.3.2` | `objc2-link-presentation@0.2.2 requires ^0.2.2`; `winit@0.30.13 requires ^0.2.2` |
+| `objc2-cloud-kit@0.2.2` | `0.3.2` | `objc2-ui-kit@0.2.2 requires ^0.2.2` |
+| `objc2-contacts@0.2.2` | `0.3.2` | `objc2-core-location@0.2.2 requires ^0.2.2` |
+| `objc2-core-data@0.2.2` | `0.3.2` | `objc2-app-kit@0.2.2 requires ^0.2.2`; `objc2-ui-kit@0.2.2 requires ^0.2.2` |
+| `objc2-core-image@0.2.2` | `0.3.2` | `objc2-app-kit@0.2.2 requires ^0.2.2`; `objc2-ui-kit@0.2.2 requires ^0.2.2` |
+| `objc2-core-location@0.2.2` | `0.3.2` | `objc2-cloud-kit@0.2.2 requires ^0.2.2`; `objc2-ui-kit@0.2.2 requires ^0.2.2`; `objc2-user-notifications@0.2.2 requires ^0.2.2` |
+| `objc2-foundation@0.2.2` | `0.3.2` | `objc2-app-kit@0.2.2 requires ^0.2.2`; `objc2-cloud-kit@0.2.2 requires ^0.2.2`; `objc2-contacts@0.2.2 requires ^0.2.2`; `objc2-core-data@0.2.2 requires ^0.2.2`; `objc2-core-image@0.2.2 requires ^0.2.2`; `objc2-core-location@0.2.2 requires ^0.2.2`; `objc2-link-presentation@0.2.2 requires ^0.2.2`; `objc2-metal@0.2.2 requires ^0.2.2`; `objc2-quartz-core@0.2.2 requires ^0.2.2`; `objc2-symbols@0.2.2 requires ^0.2.2`; `objc2-ui-kit@0.2.2 requires ^0.2.2`; `objc2-uniform-type-identifiers@0.2.2 requires ^0.2.2`; `objc2-user-notifications@0.2.2 requires ^0.2.2`; `winit@0.30.13 requires ^0.2.2` |
+| `objc2-link-presentation@0.2.2` | `0.3.2` | `objc2-ui-kit@0.2.2 requires ^0.2.2` |
+| `objc2-metal@0.2.2` | `0.3.2` | `objc2-core-image@0.2.2 requires ^0.2.2`; `objc2-quartz-core@0.2.2 requires ^0.2.2` |
+| `objc2-quartz-core@0.2.2` | `0.3.2` | `objc2-app-kit@0.2.2 requires ^0.2.2`; `objc2-ui-kit@0.2.2 requires ^0.2.2` |
+| `objc2-symbols@0.2.2` | `0.3.2` | `objc2-ui-kit@0.2.2 requires ^0.2.2` |
+| `objc2-ui-kit@0.2.2` | `0.3.2` | `winit@0.30.13 requires ^0.2.2` |
+| `objc2-uniform-type-identifiers@0.2.2` | `0.3.2` | `objc2-ui-kit@0.2.2 requires ^0.2.2` |
+| `objc2-user-notifications@0.2.2` | `0.3.2` | `objc2-ui-kit@0.2.2 requires ^0.2.2` |
+| `orbclient@0.3.55` | `0.4.6` | `winit@0.30.13 requires ^0.3.47` |
+| `phf@0.13.1` | `0.14.0` | `cssparser@0.37.0 requires ^0.13.1`; `selectors@0.38.0 requires ^0.13`; `web_atoms@0.2.6 requires ^0.13` |
+| `phf_codegen@0.13.1` | `0.14.0` | `selectors@0.38.0 requires ^0.13`; `web_atoms@0.2.6 requires ^0.13` |
+| `phf_generator@0.13.1` | `0.14.0` | `phf_codegen@0.13.1 requires ^0.13.1`; `phf_macros@0.13.1 requires ^0.13.1`; `string_cache_codegen@0.6.1 requires ^0.13` |
+| `phf_macros@0.13.1` | `0.14.0` | `phf@0.13.1 requires ^0.13.1` |
+| `phf_shared@0.13.1` | `0.14.0` | `phf@0.13.1 requires ^0.13.1`; `phf_codegen@0.13.1 requires ^0.13.1`; `phf_generator@0.13.1 requires ^0.13.1`; `phf_macros@0.13.1 requires ^0.13.1`; `string_cache@0.9.0 requires ^0.13`; `string_cache_codegen@0.6.1 requires ^0.13` |
+| `pollster@0.4.0` | `1.0.1` | `rfd@0.17.2 requires ^0.4` |
+| `quick-xml@0.41.0` | `0.42.0` | `wayland-scanner@0.31.11 requires ^0.41` |
+| `quinn-udp@0.5.16` | `0.6.3` | `quinn@0.11.12 requires ^0.5` |
+| `r-efi@5.3.0` | `7.1.0` | `getrandom@0.3.4 requires ^5.1` |
+| `r-efi@6.0.0` | `7.1.0` | `getrandom@0.4.3 requires ^6` |
+| `read-fonts@0.41.0` | `0.45.0` | `harfrust@0.12.0 requires ^0.41.0`; `skrifa@0.44.0 requires ^0.41.0` |
+| `redox_syscall@0.4.1` | `0.9.4` | `winit@0.30.13 requires ^0.4.1` |
+| `redox_syscall@0.5.18` | `0.9.4` | `parking_lot_core@0.9.12 requires ^0.5` |
+| `rustc-hash@1.1.0` | `2.1.3` | `naga-types@30.0.1 requires ^1.1`; `naga@30.0.1 requires ^1.1`; `wgpu-core@30.0.1 requires ^1.1` |
+| `rustix@0.38.44` | `1.1.5` | `calloop-wayland-source@0.3.0 requires ^0.38.4`; `calloop@0.13.0 requires ^0.38`; `smithay-client-toolkit@0.19.2 requires ^0.38.15`; `winit@0.30.13 requires ^0.38.4` |
+| `selectors@0.38.0` | `0.41.0` | `scraper@0.27.0 requires ^0.38.0` |
+| `servo_arc@0.4.3` | `0.5.0` | `selectors@0.38.0 requires ^0.4.3` |
+| `sha2@0.10.9` | `0.11.0` | `dbus-secret-service@4.1.0 requires ^0.10` |
+| `skrifa@0.44.0` | `0.48.0` | `epaint@0.36.2 requires ^0.44.0`; `glifo@0.2.0 requires ^0.44.0` |
+| `smithay-client-toolkit@0.19.2` | `0.21.1` | `winit@0.30.13 requires ^0.19.2` |
+| `smithay-client-toolkit@0.20.0` | `0.21.1` | `smithay-clipboard@0.7.3 requires ^0.20.0` |
+| `smol_str@0.2.2` | `0.3.6` | `winit@0.30.13 requires ^0.2.0` |
+| `string_cache@0.9.0` | `0.11.0` | `web_atoms@0.2.6 requires ^0.9.0` |
+| `string_cache_codegen@0.6.1` | `0.11.2` | `web_atoms@0.2.6 requires ^0.6.1` |
+| `syn@2.0.119` | `3.0.6` | `derive_more-impl@2.1.1 requires ^2.0.45`; `enum-map-derive@0.17.0 requires ^2.0.0`; `jni-macros@0.22.4 requires ^2.0`; `jni-sys-macros@0.4.1 requires ^2`; `num_enum_derive@0.7.6 requires ^2`; `pest_generator@2.9.2 requires ^2.0`; `phf_macros@0.13.1 requires ^2`; `pin-project-internal@1.1.13 requires ^2.0.1`; `thiserror-impl@1.0.69 requires ^2.0.87`; `windows-implement@0.60.2 requires ^2.0`; `windows-interface@0.59.3 requires ^2.0`; `zerocopy-derive@0.8.59 requires ^2.0.46`; `zeroize_derive@1.5.0 requires ^2` |
+| `thiserror@1.0.69` | `2.0.21` | `calloop@0.13.0 requires ^1.0.7`; `ndk@0.9.0 requires ^1.0.23`; `smithay-client-toolkit@0.19.2 requires ^1.0.30` |
+| `thiserror-impl@1.0.69` | `2.0.21` | `thiserror@1.0.69 requires =1.0.69` |
+| `tower-http@0.6.11` | `0.7.1` | `reqwest@0.13.5 requires ^0.6.8` |
+| `vello_common@0.1.0` | `0.3.0` | `glifo@0.2.0 requires ^0.1.0`; `vello_cpu@0.1.0 requires ^0.1.0` |
+| `vello_cpu@0.1.0` | `0.3.0` | `epaint@0.36.2 requires ^0.1.0` |
+| `wasi@0.11.1+wasi-snapshot-preview1` | `0.14.7+wasi-0.2.4` | `getrandom@0.2.17 requires ^0.11`; `mio@1.2.3 requires ^0.11.0` |
+| `wasip2@1.0.4+wasi-0.2.12` | `2.0.1+wasi-0.2.12` | `getrandom@0.3.4 requires ^1` |
+| `wayland-protocols-experimental@20250721.0.1` | `20251230.0.3` | `smithay-client-toolkit@0.20.0 requires ^20250721.0.1` |
+| `web_atoms@0.2.6` | `0.3.0` | `markup5ever@0.39.0 requires ^0.2.3` |
+| `weezl@0.1.12` | `0.2.1` | `tiff@0.11.3 requires ^0.1.10` |
+| `windows-collections@0.3.2` | `0.100.0` | `windows@0.62.2 requires ^0.3.2` |
+| `windows-core@0.62.2` | `0.100.0` | `windows-collections@0.3.2 requires ^0.62.2`; `windows-future@0.3.2 requires ^0.62.2`; `windows-numerics@0.3.1 requires ^0.62.2`; `windows@0.62.2 requires ^0.62.2` |
+| `windows-future@0.3.2` | `0.100.0` | `windows@0.62.2 requires ^0.3.2` |
+| `windows-implement@0.60.2` | `0.100.0` | `windows-core@0.62.2 requires ^0.60.2` |
+| `windows-interface@0.59.3` | `0.100.0` | `windows-core@0.62.2 requires ^0.59.3` |
+| `windows-link@0.2.1` | `0.100.0` | `gethostname@1.1.0 requires ^0.2.1`; `jni@0.22.4 requires ^0.2`; `libloading@0.8.9 requires ^0.2`; `parking_lot_core@0.9.12 requires ^0.2.0`; `windows-core@0.62.2 requires ^0.2.1`; `windows-future@0.3.2 requires ^0.2.1`; `windows-numerics@0.3.1 requires ^0.2.1`; `windows-result@0.4.1 requires ^0.2.1`; `windows-strings@0.5.1 requires ^0.2.1`; `windows-sys@0.61.2 requires ^0.2.1`; `windows-threading@0.2.1 requires ^0.2.1` |
+| `windows-numerics@0.3.1` | `0.100.0` | `windows@0.62.2 requires ^0.3.1` |
+| `windows-result@0.4.1` | `0.100.0` | `windows-core@0.62.2 requires ^0.4.1` |
+| `windows-strings@0.5.1` | `0.100.0` | `windows-core@0.62.2 requires ^0.5.1` |
+| `windows-sys@0.52.0` | `0.61.2` | `arboard@3.6.1 requires >=0.52.0, <0.61.0`; `glutin@0.32.3 requires ^0.52`; `glutin_egl_sys@0.7.1 requires ^0.52`; `ring@0.17.14 requires ^0.52`; `rustix@0.38.44 requires >=0.52, <=0.59`; `winit@0.30.13 requires ^0.52.0` |
+| `windows-targets@0.52.6` | `0.53.5` | `windows-sys@0.52.0 requires ^0.52.0` |
+| `windows-threading@0.2.1` | `0.100.0` | `windows-future@0.3.2 requires ^0.2.1` |
+| `windows_aarch64_gnullvm@0.52.6` | `0.53.1` | `windows-targets@0.52.6 requires ^0.52.6` |
+| `windows_aarch64_msvc@0.52.6` | `0.53.1` | `windows-targets@0.52.6 requires ^0.52.6` |
+| `windows_i686_gnu@0.52.6` | `0.53.1` | `windows-targets@0.52.6 requires ^0.52.6` |
+| `windows_i686_gnullvm@0.52.6` | `0.53.1` | `windows-targets@0.52.6 requires ^0.52.6` |
+| `windows_i686_msvc@0.52.6` | `0.53.1` | `windows-targets@0.52.6 requires ^0.52.6` |
+| `windows_x86_64_gnu@0.52.6` | `0.53.1` | `windows-targets@0.52.6 requires ^0.52.6` |
+| `windows_x86_64_gnullvm@0.52.6` | `0.53.1` | `windows-targets@0.52.6 requires ^0.52.6` |
+| `windows_x86_64_msvc@0.52.6` | `0.53.1` | `windows-targets@0.52.6 requires ^0.52.6` |
+| `wit-bindgen@0.57.1` | `0.62.0` | `wasip2@1.0.4+wasi-0.2.12 requires ^0.57.1` |
+| `x11rb@0.13.2` | `0.14.0` | `arboard@3.6.1 requires ^0.13`; `winit@0.30.13 requires ^0.13.0` |
+| `x11rb-protocol@0.13.2` | `0.14.0` | `x11rb@0.13.2 requires ^0.13.2` |
+| `xml-rs@0.8.29` | `1.0.0` | `gl_generator@0.14.0 requires ^0.8` |
+
+### Verification and acceptance
+
+Fresh Linux verification of the integrated primary working tree completed with
+`CARGO_BUILD_JOBS=44`, `CMAKE_BUILD_PARALLEL_LEVEL=44`, and explicit `-j 44`.
+The earlier isolated candidate passed 3,281 workspace tests; the final primary
+run includes the preserved pre-existing toolbar/cache tests and passed 3,286.
+No gate was weakened and no advisory was ignored.
+
+| Command | Observed result |
+|---|---|
+| `cargo check -j 44 --workspace --all-targets --locked` | Exit 0 |
+| `cargo build -j 44 --workspace --locked` | Exit 0 |
+| `cargo clippy -j 44 --workspace --all-targets --locked` | Exit 0; existing warning backlog remains |
+| `cargo test -j 44 --workspace --locked` | Exit 0; 3,286 passed, 0 failed, 8 ignored |
+| `cargo test -j 44 -p typhoon-native --bin typhoon app::app_runtime_toolbar::tests::status_row_sits_between_controls_and_tabs_and_wraps_without_overlap --locked -- --exact` | Exit 0; layout assertions pass at all three tested widths |
+| `cargo test -j 44 -p typhoon-native readback_tests --locked -- --ignored` | Exit 0; both Vulkan tests passed |
+| `cargo test -j 44 -p typhoon-transpiler --locked` | Exit 0; 235 passed |
+| `cargo test -j 44 -p typhoon-engine cordim --locked` | Exit 0; 2 passed |
+| `cargo audit --deny warnings` | Exit 0; 534 packages, 0 vulnerabilities, 0 warnings |
+| `cargo deny check advisories` / `cargo deny check bans` | Both exit 0 |
+| Duplicate negative control: remove only `aes@0.8.4` from a temporary policy | Exit 2 with an AES duplicate diagnostic |
+| `git diff --check` | Exit 0 |
+
+The default suite's two Vulkan exclusions were explicitly exercised above.
+The other six pre-existing exclusions are two Kraken network tests and four
+OS-keyring tests; they remain unrun to avoid broker connections and credential
+store mutations. Live Wayland workspace switching/refocus, device-loss recovery,
+and non-Linux runtime behavior were not exercised.
+
+The initial isolated full test run exposed three headless texture-delta ownership
+failures; those were repaired, not suppressed. Primary integration exposed the
+same ownership requirement in a pre-existing toolbar test. The user explicitly
+approved clearing its intentionally unpainted warm-up and inspected-frame texture
+deltas; all geometry/paint assertions and production code remain unchanged.
+Independent review also found
+that the new GPU failure fixture violated mapping ownership and that the reuse
+fixture omitted GPU submission. The corrected fixtures test a mapped invalid
+range and an actual queued write/submit before remapping; both pass. All
+production readback callers must retain the established-mapping precondition.
+
+Broad Clippy initially failed on four pre-existing approximate-constant errors
+in three otherwise unchanged files. Use the standard PI constant in two
+transpiler test fixtures and remove an unused prototype `log_radii` vector in
+CORDIM. Keep the active radii formula, statistics, and trading behavior unchanged;
+the focused transpiler/CORDIM proofs and full rerun pass. Do not suppress the lint
+or replace an active numerical constant merely to satisfy it.
+
+Independent GPT acceptance completed after the inventory provenance corrections;
+integration and final primary verification then completed as separate gates.
+The user-approved GPT substitution applies to this migration only. Primary
+closeout did not change the reviewed production code or dependency graph; its
+additional repair is the explicitly approved headless test cleanup above.
+Exact commands, exits, logs, source hashes, and pinned auditor versions are
+retained in the local verification evidence. This records uncommitted working-tree
+verification, not remote CI or deployment. No commit, push, release, broker
+session, credential change or live trade is authorized.
