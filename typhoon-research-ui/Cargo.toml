@@ -7,5 +7,5 @@ description = "Research-UI view + interaction layer for TyphooN Terminal (ADR-12
 [dependencies]
 typhoon-engine = { workspace = true }
 chrono = { workspace = true }
-# Same egui as typhoon-native (0.36) so egui types unify across the workspace.
+# Same egui as typhoon-native (0.37) so egui types unify across the workspace.
 egui = { workspace = true }

@@ -281,7 +281,7 @@ impl TyphooNApp {
             let mut selected_order_id = window.selected_order_id;
             let title = format!("Bookmap Heatmap — {sym}");
             egui::Window::new(title)
-                        .id(egui::Id::new(("bookmap_heatmap", sym.as_str())))
+                        .id(egui::Id::unique(("bookmap_heatmap", sym.as_str())))
                         .open(&mut open)
                         .resizable(true)
                         .default_size([600.0, 450.0])

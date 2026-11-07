@@ -1,0 +1,510 @@
+crate,before,selected,latest_stable,status,manifest_scopes,retained_parent_requirements,source,checked_at
+accesskit,0.24.1,0.25.2,0.25.2,current stable,,,https://index.crates.io/ac/ce/accesskit,2026-11-06T16:04:53.447458+00:00
+adler2,2.0.1,2.0.1,2.0.1,current stable,,,https://index.crates.io/ad/le/adler2,2026-11-06T16:04:53.440863+00:00
+aead,0.6.1,0.6.1,0.6.1,current stable,,,https://index.crates.io/ae/ad/aead,2026-11-06T16:04:53.448084+00:00
+aes,0.8.4; 0.9.3,0.8.4; 0.9.4,0.9.4,retained upstream constraint,,0.8.4: dbus-secret-service@4.1.0 requires ^0.8,https://index.crates.io/3/a/aes,2026-11-06T16:04:53.444554+00:00
+aes-gcm,0.11.1,0.11.1,0.11.1,current stable,Cargo.toml:workspace.dependencies; typhoon-engine/Cargo.toml:dependencies,,https://index.crates.io/ae/s-/aes-gcm,2026-11-06T16:04:53.450178+00:00
+ahash,0.8.12,0.8.12,0.8.12,current stable,vendor/eframe/Cargo.toml:dependencies,,https://index.crates.io/ah/as/ahash,2026-11-06T16:04:53.456620+00:00
+aho-corasick,1.1.5,1.1.5,1.1.5,current stable,,,https://index.crates.io/ah/o-/aho-corasick,2026-11-06T16:04:53.442090+00:00
+allocator-api2,0.2.21,0.2.21,0.4.0,retained upstream constraint,,0.2.21: hashbrown@0.16.1 requires ^0.2.9,https://index.crates.io/al/lo/allocator-api2,2026-11-06T16:04:53.440153+00:00
+android-activity,0.6.1,0.6.1,0.6.1,current stable,,,https://index.crates.io/an/dr/android-activity,2026-11-06T16:04:53.482442+00:00
+android-properties,0.2.2,0.2.2,0.2.2,current stable,,,https://index.crates.io/an/dr/android-properties,2026-11-06T16:04:53.475609+00:00
+android_system_properties,0.1.6,0.1.6,0.1.6,current stable,,,https://index.crates.io/an/dr/android_system_properties,2026-11-06T16:04:53.478368+00:00
+ar_archive_writer,,0.5.3,0.5.3,current stable,,,https://index.crates.io/ar/_a/ar_archive_writer,2026-11-06T16:04:53.474118+00:00
+arboard,3.6.1,3.7.0,3.7.0,current stable,,,https://index.crates.io/ar/bo/arboard,2026-11-06T16:04:53.493763+00:00
+arrayvec,0.7.8,0.7.8,0.7.8,current stable,,,https://index.crates.io/ar/ra/arrayvec,2026-11-06T16:04:53.488780+00:00
+as-raw-xcb-connection,1.0.1,1.0.1,1.0.1,current stable,,,https://index.crates.io/as/-r/as-raw-xcb-connection,2026-11-06T16:04:53.485483+00:00
+ash,0.38.0+1.3.281,0.38.0+1.3.281,0.38.0+1.3.281,current stable,,,https://index.crates.io/3/a/ash,2026-11-06T16:04:53.490239+00:00
+async-trait,0.1.92,0.1.92,0.1.92,current stable,Cargo.toml:workspace.dependencies; typhoon-engine/Cargo.toml:dependencies,,https://index.crates.io/as/yn/async-trait,2026-11-06T16:04:53.516216+00:00
+atomic-waker,1.1.2,1.1.2,1.1.2,current stable,,,https://index.crates.io/at/om/atomic-waker,2026-11-06T16:04:53.505000+00:00
+autocfg,1.5.1,1.5.1,1.5.1,current stable,,,https://index.crates.io/au/to/autocfg,2026-11-06T16:04:53.504767+00:00
+aws-lc-rs,1.18.1,1.19.0,1.19.0,current stable,,,https://index.crates.io/aw/s-/aws-lc-rs,2026-11-06T16:04:53.549779+00:00
+aws-lc-sys,0.45.0,0.47.0,0.47.0,current stable,,,https://index.crates.io/aw/s-/aws-lc-sys,2026-11-06T16:04:53.556916+00:00
+base64,0.23.1,0.23.1,0.23.1,current stable,Cargo.toml:workspace.dependencies; typhoon-engine/Cargo.toml:dependencies,,https://index.crates.io/ba/se/base64,2026-11-06T16:04:53.552515+00:00
+bit-set,0.10.0,0.10.0,0.11.1,retained upstream constraint,,0.10.0: naga@30.0.1 requires ^0.10; wgpu-core@30.0.1 requires ^0.10,https://index.crates.io/bi/t-/bit-set,2026-11-06T16:04:53.517623+00:00
+bit-vec,0.9.1,0.9.1,0.10.1,retained upstream constraint,,0.9.1: bit-set@0.10.0 requires ^0.9.1; wgpu-core@30.0.1 requires ^0.9.1,https://index.crates.io/bi/t-/bit-vec,2026-11-06T16:04:53.522469+00:00
+bitflags,1.3.2; 2.13.2,1.3.2; 2.13.2,2.13.2,retained upstream constraint,,1.3.2: core-graphics-types@0.1.3 requires ^1.0; core-graphics@0.23.2 requires ^1.0; redox_syscall@0.4.1 requires ^1.1.0,https://index.crates.io/bi/tf/bitflags,2026-11-06T16:04:53.567296+00:00
+block-buffer,0.10.4; 0.12.1,0.10.4; 0.12.1,0.12.1,retained upstream constraint,,0.10.4: digest@0.10.7 requires ^0.10,https://index.crates.io/bl/oc/block-buffer,2026-11-06T16:04:53.562595+00:00
+block-padding,0.3.3,0.3.3,0.4.2,retained upstream constraint,,0.3.3: dbus-secret-service@4.1.0 requires ^0.3; inout@0.1.4 requires ^0.3,https://index.crates.io/bl/oc/block-padding,2026-11-06T16:04:53.575063+00:00
+block2,0.5.1; 0.6.2,0.5.1; 0.6.2,0.6.2,retained upstream constraint,,"0.5.1: objc2-app-kit@0.2.2 requires ^0.5.1; objc2-cloud-kit@0.2.2 requires ^0.5.1; objc2-contacts@0.2.2 requires ^0.5.1; objc2-core-data@0.2.2 requires ^0.5.1; objc2-core-image@0.2.2 requires ^0.5.1; objc2-core-location@0.2.2 requires ^0.5.1; objc2-foundation@0.2.2 requires ^0.5.1; objc2-link-presentation@0.2.2 requires ^0.5.1; objc2-metal@0.2.2 requires ^0.5.1; objc2-quartz-core@0.2.2 requires ^0.5.1; objc2-ui-kit@0.2.2 requires ^0.5.1; objc2-uniform-type-identifiers@0.2.2 requires ^0.5.1; objc2-user-notifications@0.2.2 requires ^0.5.1; winit@0.30.13 requires ^0.5.1 [cfg(any(target_os = ""ios"", target_os = ""macos""))]",https://index.crates.io/bl/oc/block2,2026-11-06T16:04:53.580906+00:00
+bumpalo,3.20.3,3.20.3,3.20.3,current stable,,,https://index.crates.io/bu/mp/bumpalo,2026-11-06T16:04:53.593583+00:00
+bytemuck,1.25.2,1.25.2,1.25.2,current stable,"Cargo.toml:workspace.dependencies; typhoon-native/Cargo.toml:dependencies; vendor/eframe/Cargo.toml:target.cfg(target_arch = ""wasm32"").dependencies",,https://index.crates.io/by/te/bytemuck,2026-11-06T16:04:53.588905+00:00
+bytemuck_derive,1.12.1,1.12.1,1.12.1,current stable,,,https://index.crates.io/by/te/bytemuck_derive,2026-11-06T16:04:53.591617+00:00
+byteorder-lite,0.1.0,0.1.0,0.1.0,current stable,,,https://index.crates.io/by/te/byteorder-lite,2026-11-06T16:04:53.589891+00:00
+bytes,1.12.1,1.12.1,1.12.1,current stable,,,https://index.crates.io/by/te/bytes,2026-11-06T16:04:53.597132+00:00
+calloop,0.13.0; 0.14.5,0.13.0; 0.14.5,0.14.5,retained upstream constraint,,"0.13.0: calloop-wayland-source@0.3.0 requires ^0.13.0; smithay-client-toolkit@0.19.2 requires ^0.13.0; winit@0.30.13 requires ^0.13.0 [cfg(all(unix, not(any(target_os = ""redox"", target_family = ""wasm"", target_os = ""android"", target_os = ""ios"", target_os = ""macos""))))]",https://index.crates.io/ca/ll/calloop,2026-11-06T16:04:53.600910+00:00
+calloop-wayland-source,0.3.0; 0.4.1,0.3.0; 0.4.1,0.4.1,retained upstream constraint,,0.3.0: smithay-client-toolkit@0.19.2 requires ^0.3.0,https://index.crates.io/ca/ll/calloop-wayland-source,2026-11-06T16:04:53.602299+00:00
+cbc,0.1.2,0.1.2,0.2.1,retained upstream constraint,,0.1.2: dbus-secret-service@4.1.0 requires ^0.1,https://index.crates.io/3/c/cbc,2026-11-06T16:04:53.608820+00:00
+cc,1.6.0,1.11.1,1.11.1,current stable,,,https://index.crates.io/2/cc,2026-11-06T16:04:53.634615+00:00
+cfg-if,1.0.5,1.0.5,1.0.5,current stable,,,https://index.crates.io/cf/g-/cfg-if,2026-11-06T16:04:53.617879+00:00
+cfg_aliases,0.2.2,0.2.2,0.2.2,current stable,,,https://index.crates.io/cf/g_/cfg_aliases,2026-11-06T16:04:53.621800+00:00
+cgl,0.3.2,0.3.2,0.3.2,current stable,,,https://index.crates.io/3/c/cgl,2026-11-06T16:04:53.622369+00:00
+chacha20,0.10.2,0.10.2,0.10.2,current stable,,,https://index.crates.io/ch/ac/chacha20,2026-11-06T16:04:53.644216+00:00
+chrono,0.4.45,0.4.45,0.4.45,current stable,Cargo.toml:workspace.dependencies; typhoon-broker-runtime/Cargo.toml:dependencies; typhoon-chart-ui/Cargo.toml:dependencies; typhoon-engine/Cargo.toml:dependencies; typhoon-native/Cargo.toml:dependencies; typhoon-research-ui/Cargo.toml:dependencies,,https://index.crates.io/ch/ro/chrono,2026-11-06T16:04:53.652744+00:00
+cipher,0.4.4; 0.5.2,0.4.4; 0.5.2,0.5.2,retained upstream constraint,,0.4.4: aes@0.8.4 requires ^0.4.2; cbc@0.1.2 requires ^0.4.2,https://index.crates.io/ci/ph/cipher,2026-11-06T16:04:53.641229+00:00
+clipboard-win,5.4.1,5.4.3,5.4.3,current stable,,,https://index.crates.io/cl/ip/clipboard-win,2026-11-06T16:04:53.666294+00:00
+cmake,0.1.58,0.1.58,0.1.58,current stable,,,https://index.crates.io/cm/ak/cmake,2026-11-06T16:04:53.657474+00:00
+cmov,0.5.4,0.5.4,0.5.4,current stable,,,https://index.crates.io/cm/ov/cmov,2026-11-06T16:04:53.658060+00:00
+codespan-reporting,0.13.1,0.13.1,0.13.1,current stable,,,https://index.crates.io/co/de/codespan-reporting,2026-11-06T16:04:53.661831+00:00
+color,0.3.3,0.3.3,0.3.3,current stable,,,https://index.crates.io/co/lo/color,2026-11-06T16:04:53.668910+00:00
+combine,4.6.8,4.6.9,4.6.9,current stable,,,https://index.crates.io/co/mb/combine,2026-11-06T16:04:53.697365+00:00
+concurrent-queue,2.5.0,2.5.0,2.5.0,current stable,,,https://index.crates.io/co/nc/concurrent-queue,2026-11-06T16:04:53.676868+00:00
+const-oid,0.10.2,0.10.2,0.10.2,current stable,,,https://index.crates.io/co/ns/const-oid,2026-11-06T16:04:53.702636+00:00
+cookie,0.18.2,0.18.2,0.18.2,current stable,,,https://index.crates.io/co/ok/cookie,2026-11-06T16:04:53.690808+00:00
+cookie_store,0.22.1,0.22.1,0.22.1,current stable,,,https://index.crates.io/co/ok/cookie_store,2026-11-06T16:04:53.704643+00:00
+core-foundation,0.10.1; 0.9.4,0.10.1; 0.9.4,0.10.1,retained upstream constraint,,"0.9.4: core-graphics-types@0.1.3 requires ^0.9.4; core-graphics@0.23.2 requires ^0.9; winit@0.30.13 requires ^0.9.3 [cfg(any(target_os = ""ios"", target_os = ""macos""))]",https://index.crates.io/co/re/core-foundation,2026-11-06T16:04:53.701552+00:00
+core-foundation-sys,0.8.7,0.8.7,0.8.7,current stable,,,https://index.crates.io/co/re/core-foundation-sys,2026-11-06T16:04:53.692559+00:00
+core-graphics,0.23.2,0.23.2,0.25.0,retained upstream constraint,,"0.23.2: winit@0.30.13 requires ^0.23.1 [cfg(target_os = ""macos"")]",https://index.crates.io/co/re/core-graphics,2026-11-06T16:04:53.709880+00:00
+core-graphics-types,0.1.3,0.1.3,0.2.0,retained upstream constraint,,0.1.3: core-graphics@0.23.2 requires ^0.1,https://index.crates.io/co/re/core-graphics-types,2026-11-06T16:04:53.707938+00:00
+cpubits,0.1.1,0.1.1,0.1.1,current stable,,,https://index.crates.io/cp/ub/cpubits,2026-11-06T16:04:53.728531+00:00
+cpufeatures,0.2.17; 0.3.1,0.2.17; 0.3.1,0.3.1,retained upstream constraint,,"0.2.17: aes@0.8.4 requires ^0.2 [cfg(any(target_arch = ""aarch64"", target_arch = ""x86_64"", target_arch = ""x86""))]; sha2@0.10.9 requires ^0.2 [cfg(any(target_arch = ""aarch64"", target_arch = ""x86_64"", target_arch = ""x86""))]",https://index.crates.io/cp/uf/cpufeatures,2026-11-06T16:04:53.724219+00:00
+crc32fast,1.5.2,1.5.4,1.5.4,current stable,Cargo.toml:workspace.dependencies; typhoon-engine/Cargo.toml:dependencies,,https://index.crates.io/cr/c3/crc32fast,2026-11-06T16:04:53.727421+00:00
+crossbeam-utils,0.8.23,0.8.23,0.8.23,current stable,,,https://index.crates.io/cr/os/crossbeam-utils,2026-11-06T16:04:53.737013+00:00
+crunchy,0.2.4,0.2.4,0.2.4,current stable,,,https://index.crates.io/cr/un/crunchy,2026-11-06T16:04:53.732490+00:00
+crypto-common,0.1.7; 0.2.2,0.1.7; 0.2.2,0.2.2,retained upstream constraint,,0.1.7: cipher@0.4.4 requires ^0.1.6; digest@0.10.7 requires ^0.1.3,https://index.crates.io/cr/yp/crypto-common,2026-11-06T16:04:53.731272+00:00
+cssparser,0.37.0,0.38.0,0.38.0,current stable,,,https://index.crates.io/cs/sp/cssparser,2026-11-06T16:04:53.743684+00:00
+cssparser-macros,0.7.1,0.7.1,0.7.1,current stable,,,https://index.crates.io/cs/sp/cssparser-macros,2026-11-06T16:04:53.739174+00:00
+ctr,0.10.1,0.10.1,0.10.1,current stable,,,https://index.crates.io/3/c/ctr,2026-11-06T16:04:53.754514+00:00
+ctutils,0.4.2,0.4.8,0.4.8,current stable,,,https://index.crates.io/ct/ut/ctutils,2026-11-06T16:04:53.756651+00:00
+cursor-icon,1.2.0,1.2.0,1.2.0,current stable,,,https://index.crates.io/cu/rs/cursor-icon,2026-11-06T16:04:53.753628+00:00
+data-encoding,2.11.1,2.11.1,2.11.1,current stable,,,https://index.crates.io/da/ta/data-encoding,2026-11-06T16:04:53.763714+00:00
+dbus,0.9.12,0.9.12,0.9.12,current stable,,,https://index.crates.io/db/us/dbus,2026-11-06T16:04:53.770826+00:00
+dbus-secret-service,4.1.0,4.1.0,4.1.0,current stable,,,https://index.crates.io/db/us/dbus-secret-service,2026-11-06T16:04:53.771975+00:00
+dbus-secret-service-keyring-store,1.0.1,1.0.1,1.0.1,current stable,"Cargo.toml:workspace.dependencies; typhoon-engine/Cargo.toml:target.cfg(any(target_os = ""linux"", target_os = ""freebsd"")).dependencies",,https://index.crates.io/db/us/dbus-secret-service-keyring-store,2026-11-06T16:04:54.004567+00:00
+deranged,0.5.8,0.5.9,0.5.9,current stable,,,https://index.crates.io/de/ra/deranged,2026-11-06T16:04:53.775580+00:00
+derive_more,2.1.1,2.1.1,2.1.1,current stable,,,https://index.crates.io/de/ri/derive_more,2026-11-06T16:04:53.790236+00:00
+derive_more-impl,2.1.1,2.1.1,2.1.1,current stable,,,https://index.crates.io/de/ri/derive_more-impl,2026-11-06T16:04:53.778658+00:00
+digest,0.10.7; 0.11.3,0.10.7; 0.11.3,0.11.3,retained upstream constraint,,0.10.7: hmac@0.12.1 requires ^0.10.3; sha2@0.10.9 requires ^0.10.7,https://index.crates.io/di/ge/digest,2026-11-06T16:04:53.783257+00:00
+directories,,,6.0.0,manifest-only optional declaration,"vendor/eframe/Cargo.toml:target.cfg(not(target_arch = ""wasm32"")).dev-dependencies",,https://index.crates.io/di/re/directories,2026-11-06T16:04:53.793205+00:00
+dispatch,0.2.0,0.2.0,0.2.0,current stable,,,https://index.crates.io/di/sp/dispatch,2026-11-06T16:04:53.798063+00:00
+dispatch2,0.3.1,0.3.1,0.3.1,current stable,,,https://index.crates.io/di/sp/dispatch2,2026-11-06T16:04:53.796521+00:00
+displaydoc,0.2.7,0.2.7,0.2.7,current stable,,,https://index.crates.io/di/sp/displaydoc,2026-11-06T16:04:53.801927+00:00
+dlib,0.5.3,0.5.3,0.5.3,current stable,,,https://index.crates.io/dl/ib/dlib,2026-11-06T16:04:53.800565+00:00
+document-features,0.2.12,0.2.12,0.2.12,current stable,vendor/eframe/Cargo.toml:dependencies,,https://index.crates.io/do/cu/document-features,2026-11-06T16:04:53.814624+00:00
+downcast-rs,1.2.1,1.2.1,2.0.2,retained upstream constraint,,1.2.1: wayland-backend@0.3.17 requires ^1.2,https://index.crates.io/do/wn/downcast-rs,2026-11-06T16:04:53.820187+00:00
+dpi,0.1.2,0.1.2,0.1.2,current stable,,,https://index.crates.io/3/d/dpi,2026-11-06T16:04:53.822954+00:00
+dtoa,1.0.11,1.0.11,1.0.11,current stable,,,https://index.crates.io/dt/oa/dtoa,2026-11-06T16:04:53.827238+00:00
+dtoa-short,0.3.5,0.3.5,0.3.5,current stable,,,https://index.crates.io/dt/oa/dtoa-short,2026-11-06T16:04:53.827965+00:00
+dunce,1.0.5,1.0.5,1.0.5,current stable,,,https://index.crates.io/du/nc/dunce,2026-11-06T16:04:53.828558+00:00
+ecolor,0.36.2,0.37.0,0.37.0,current stable,,,https://index.crates.io/ec/ol/ecolor,2026-11-06T16:04:53.835084+00:00
+eframe,0.36.2,0.37.0,0.37.0,current stable,Cargo.toml:workspace.dependencies; typhoon-native/Cargo.toml:dependencies,,https://index.crates.io/ef/ra/eframe,2026-11-06T16:04:53.857036+00:00
+ego-tree,0.11.0,0.11.1,0.11.1,current stable,,,https://index.crates.io/eg/o-/ego-tree,2026-11-06T16:04:53.841415+00:00
+egui,0.36.2,0.37.0,0.37.0,current stable,"Cargo.toml:workspace.dependencies; typhoon-chart-ui/Cargo.toml:dependencies; typhoon-native/Cargo.toml:dependencies; typhoon-research-ui/Cargo.toml:dependencies; vendor/eframe/Cargo.toml:dependencies; vendor/eframe/Cargo.toml:target.cfg(target_arch = ""wasm32"").dependencies",,https://index.crates.io/eg/ui/egui,2026-11-06T16:04:53.862593+00:00
+egui-wgpu,0.36.2,0.37.0,0.37.0,current stable,"vendor/eframe/Cargo.toml:target.cfg(not(target_arch = ""wasm32"")).dependencies; vendor/eframe/Cargo.toml:target.cfg(target_arch = ""wasm32"").dependencies",,https://index.crates.io/eg/ui/egui-wgpu,2026-11-06T16:04:53.873161+00:00
+egui-winit,0.36.2,0.37.0,0.37.0,current stable,"vendor/eframe/Cargo.toml:target.cfg(not(target_arch = ""wasm32"")).dependencies",,https://index.crates.io/eg/ui/egui-winit,2026-11-06T16:04:53.867299+00:00
+egui_commonmark,0.25.0,0.26.0,0.26.0,current stable,Cargo.toml:workspace.dependencies; typhoon-native/Cargo.toml:dependencies,,https://index.crates.io/eg/ui/egui_commonmark,2026-11-06T16:04:54.251768+00:00
+egui_commonmark_backend,0.25.0,0.26.0,0.26.0,current stable,,,https://index.crates.io/eg/ui/egui_commonmark_backend,2026-11-06T16:04:54.127620+00:00
+egui_extras,0.36.2,0.37.0,0.37.0,current stable,Cargo.toml:workspace.dependencies; typhoon-native/Cargo.toml:dependencies,,https://index.crates.io/eg/ui/egui_extras,2026-11-06T16:04:53.887381+00:00
+egui_glow,0.36.2,0.37.0,0.37.0,current stable,vendor/eframe/Cargo.toml:dependencies,,https://index.crates.io/eg/ui/egui_glow,2026-11-06T16:04:53.904669+00:00
+egui_inspection,,,0.37.0,manifest-only optional declaration,vendor/eframe/Cargo.toml:dependencies,,https://index.crates.io/eg/ui/egui_inspection,2026-11-06T16:04:54.151016+00:00
+egui_plot,0.37.0,0.38.0,0.38.0,current stable,Cargo.toml:workspace.dependencies; typhoon-native/Cargo.toml:dependencies,,https://index.crates.io/eg/ui/egui_plot,2026-11-06T16:04:53.896521+00:00
+egui_system_font_provider,,,0.37.0,manifest-only optional declaration,"vendor/eframe/Cargo.toml:target.cfg(not(target_arch = ""wasm32"")).dependencies",,https://index.crates.io/eg/ui/egui_system_font_provider,2026-11-06T16:04:54.133213+00:00
+either,1.18.0,1.19.0,1.19.0,current stable,,,https://index.crates.io/ei/th/either,2026-11-06T16:04:53.909985+00:00
+emath,0.36.2,0.37.0,0.37.0,current stable,,,https://index.crates.io/em/at/emath,2026-11-06T16:04:53.924187+00:00
+enum-map,2.7.3,3.1.0,3.1.0,current stable,,,https://index.crates.io/en/um/enum-map,2026-11-06T16:04:53.932197+00:00
+enum-map-derive,0.17.0,1.0.1,1.0.1,current stable,,,https://index.crates.io/en/um/enum-map-derive,2026-11-06T16:04:53.935148+00:00
+epaint,0.36.2,0.37.0,0.37.0,current stable,,,https://index.crates.io/ep/ai/epaint,2026-11-06T16:04:53.963125+00:00
+epaint_default_fonts,0.36.2,0.37.0,0.37.0,current stable,,,https://index.crates.io/ep/ai/epaint_default_fonts,2026-11-06T16:04:53.952394+00:00
+equivalent,1.0.2,1.0.3,1.0.3,current stable,,,https://index.crates.io/eq/ui/equivalent,2026-11-06T16:04:53.963336+00:00
+errno,0.3.14,0.3.14,0.3.14,current stable,,,https://index.crates.io/er/rn/errno,2026-11-06T16:04:53.982376+00:00
+error-code,3.4.0,3.4.0,3.4.0,current stable,,,https://index.crates.io/er/ro/error-code,2026-11-06T16:04:53.984646+00:00
+euclid,0.22.14,0.22.14,0.22.14,current stable,,,https://index.crates.io/eu/cl/euclid,2026-11-06T16:04:53.991764+00:00
+fallible-iterator,0.3.0,0.3.0,0.3.0,current stable,,,https://index.crates.io/fa/ll/fallible-iterator,2026-11-06T16:04:54.008285+00:00
+fallible-streaming-iterator,0.1.9,0.1.9,0.1.9,current stable,,,https://index.crates.io/fa/ll/fallible-streaming-iterator,2026-11-06T16:04:54.008568+00:00
+fastrand,2.5.0,2.5.0,2.5.0,current stable,,,https://index.crates.io/fa/st/fastrand,2026-11-06T16:04:54.015680+00:00
+fax,0.2.7,0.2.7,0.3.0,retained upstream constraint,,0.2.7: tiff@0.11.3 requires ^0.2.6 [as fax34],https://index.crates.io/3/f/fax,2026-11-06T16:04:54.025788+00:00
+fdeflate,0.3.7,0.3.7,0.3.7,current stable,,,https://index.crates.io/fd/ef/fdeflate,2026-11-06T16:04:54.028992+00:00
+fearless_simd,0.4.1,0.4.1,1.2.0,retained upstream constraint,,0.4.1: vello_common@0.2.0 requires ^0.4.0,https://index.crates.io/fe/ar/fearless_simd,2026-11-06T16:04:54.030562+00:00
+find-msvc-tools,0.1.14,0.1.15,0.1.15,current stable,,,https://index.crates.io/fi/nd/find-msvc-tools,2026-11-06T16:04:54.035875+00:00
+fixedbitset,,0.5.7,0.5.7,current stable,,,https://index.crates.io/fi/xe/fixedbitset,2026-11-06T16:04:54.046092+00:00
+flate2,1.1.10,1.1.11,1.1.11,current stable,,,https://index.crates.io/fl/at/flate2,2026-11-06T16:04:54.063650+00:00
+fnv,1.0.7,1.0.7,1.0.7,current stable,,,https://index.crates.io/3/f/fnv,2026-11-06T16:04:54.123316+00:00
+foldhash,0.2.0,0.1.5; 0.2.0,0.2.0,retained upstream constraint,,0.1.5: hashbrown@0.15.5 requires ^0.1.2,https://index.crates.io/fo/ld/foldhash,2026-11-06T16:04:54.056415+00:00
+font-types,0.12.6,0.12.7,0.12.7,current stable,,,https://index.crates.io/fo/nt/font-types,2026-11-06T16:04:54.071617+00:00
+foreign-types,0.5.0,0.5.0,0.5.0,current stable,,,https://index.crates.io/fo/re/foreign-types,2026-11-06T16:04:54.078742+00:00
+foreign-types-macros,0.2.4,0.2.4,0.2.4,current stable,,,https://index.crates.io/fo/re/foreign-types-macros,2026-11-06T16:04:54.082315+00:00
+foreign-types-shared,0.3.1,0.3.1,0.3.1,current stable,,,https://index.crates.io/fo/re/foreign-types-shared,2026-11-06T16:04:54.092240+00:00
+form_urlencoded,1.2.2,1.2.2,1.2.2,current stable,,,https://index.crates.io/fo/rm/form_urlencoded,2026-11-06T16:04:54.097900+00:00
+fs_extra,1.3.0,1.3.0,1.3.0,current stable,,,https://index.crates.io/fs/_e/fs_extra,2026-11-06T16:04:54.102212+00:00
+futures-channel,0.3.34,0.3.34,0.3.34,current stable,,,https://index.crates.io/fu/tu/futures-channel,2026-11-06T16:04:54.112603+00:00
+futures-core,0.3.34,0.3.34,0.3.34,current stable,,,https://index.crates.io/fu/tu/futures-core,2026-11-06T16:05:20.187365+00:00
+futures-sink,0.3.34,0.3.34,0.3.34,current stable,,,https://index.crates.io/fu/tu/futures-sink,2026-11-06T16:05:20.189385+00:00
+futures-task,0.3.34,0.3.34,0.3.34,current stable,,,https://index.crates.io/fu/tu/futures-task,2026-11-06T16:05:20.205195+00:00
+futures-util,0.3.34,0.3.34,0.3.34,current stable,Cargo.toml:workspace.dependencies; typhoon-broker-runtime/Cargo.toml:dependencies; typhoon-engine/Cargo.toml:dependencies,,https://index.crates.io/fu/tu/futures-util,2026-11-06T16:05:20.202140+00:00
+generic-array,0.14.7,0.14.7,1.4.5,retained upstream constraint,,0.14.7: block-buffer@0.10.4 requires ^0.14; block-padding@0.3.3 requires ^0.14; crypto-common@0.1.7 requires =0.14.7; inout@0.1.4 requires ^0.14,https://index.crates.io/ge/ne/generic-array,2026-11-06T16:04:54.154767+00:00
+gethostname,1.1.0,1.1.0,1.1.0,current stable,,,https://index.crates.io/ge/th/gethostname,2026-11-06T16:04:54.156017+00:00
+getrandom,0.2.17; 0.3.4; 0.4.3,0.2.17; 0.3.4; 0.4.3,0.4.3,retained upstream constraint,,"0.2.17: ring@0.17.14 requires ^0.2.10 | 0.3.4: ahash@0.8.12 requires ^0.3.1; tempfile@3.27.0 requires >=0.3.0, <0.5 [cfg(any(unix, windows, target_os = ""wasi""))]",https://index.crates.io/ge/tr/getrandom,2026-11-06T16:04:54.183470+00:00
+ghash,0.6.0,0.6.0,0.6.0,current stable,,,https://index.crates.io/gh/as/ghash,2026-11-06T16:04:54.184538+00:00
+gl_generator,0.14.0,0.14.0,0.14.0,current stable,,,https://index.crates.io/gl/_g/gl_generator,2026-11-06T16:04:54.178727+00:00
+glifo,0.2.0,0.3.0,0.4.0,retained upstream constraint,,0.3.0: vello_cpu@0.2.0 requires ^0.3.0,https://index.crates.io/gl/if/glifo,2026-11-06T16:04:54.204507+00:00
+glow,0.17.0,0.17.0,0.18.0,retained upstream constraint,vendor/eframe/Cargo.toml:dependencies,0.17.0: egui_glow@0.37.0 requires ^0.17.0,https://index.crates.io/gl/ow/glow,2026-11-06T16:04:54.211259+00:00
+glutin,0.32.3,0.32.3,0.32.3,current stable,"vendor/eframe/Cargo.toml:target.cfg(not(target_arch = ""wasm32"")).dependencies",,https://index.crates.io/gl/ut/glutin,2026-11-06T16:04:54.244937+00:00
+glutin-winit,0.5.0,0.5.0,0.5.0,current stable,"vendor/eframe/Cargo.toml:target.cfg(not(target_arch = ""wasm32"")).dependencies",,https://index.crates.io/gl/ut/glutin-winit,2026-11-06T16:04:54.245945+00:00
+glutin_egl_sys,0.7.1,0.7.1,0.7.1,current stable,,,https://index.crates.io/gl/ut/glutin_egl_sys,2026-11-06T16:04:54.246272+00:00
+glutin_glx_sys,0.6.1,0.6.1,0.6.1,current stable,,,https://index.crates.io/gl/ut/glutin_glx_sys,2026-11-06T16:04:54.268521+00:00
+glutin_wgl_sys,0.6.1,0.6.1,0.6.1,current stable,,,https://index.crates.io/gl/ut/glutin_wgl_sys,2026-11-06T16:04:54.267085+00:00
+gpu-allocator,0.28.0,0.28.0,0.28.0,current stable,,,https://index.crates.io/gp/u-/gpu-allocator,2026-11-06T16:04:54.278568+00:00
+guillotiere,0.7.0,0.7.0,0.7.0,current stable,,,https://index.crates.io/gu/il/guillotiere,2026-11-06T16:04:54.271092+00:00
+half,2.7.1,2.7.1,2.7.1,current stable,,,https://index.crates.io/ha/lf/half,2026-11-06T16:04:54.290646+00:00
+harfrust,0.12.0,0.12.0,0.15.0,retained upstream constraint,,0.12.0: epaint@0.37.0 requires ^0.12.0,https://index.crates.io/ha/rf/harfrust,2026-11-06T16:04:54.294060+00:00
+hashbrown,0.16.1; 0.17.1,0.15.5; 0.16.1; 0.17.1,0.17.1,retained upstream constraint,,0.15.5: petgraph@0.8.3 requires ^0.15.0 | 0.16.1: gpu-allocator@0.28.0 requires ^0.16.0,https://index.crates.io/ha/sh/hashbrown,2026-11-06T16:04:54.299274+00:00
+hashlink,0.12.2,0.12.2,0.12.2,current stable,,,https://index.crates.io/ha/sh/hashlink,2026-11-06T16:04:54.301251+00:00
+hermit-abi,0.5.3,0.5.3,0.5.3,current stable,,,https://index.crates.io/he/rm/hermit-abi,2026-11-06T16:04:55.362585+00:00
+hkdf,0.12.4,0.12.4,0.13.0,retained upstream constraint,,0.12.4: dbus-secret-service@4.1.0 requires ^0.12,https://index.crates.io/hk/df/hkdf,2026-11-06T16:04:54.317044+00:00
+hmac,0.12.1; 0.13.0,0.12.1; 0.13.0,0.13.0,retained upstream constraint,Cargo.toml:workspace.dependencies; typhoon-engine/Cargo.toml:dependencies,0.12.1: hkdf@0.12.4 requires ^0.12.1,https://index.crates.io/hm/ac/hmac,2026-11-06T16:04:54.319907+00:00
+html5ever,0.39.0,0.40.1,0.40.1,current stable,,,https://index.crates.io/ht/ml/html5ever,2026-11-06T16:04:54.332982+00:00
+http,1.5.0,1.5.0,1.5.0,current stable,,,https://index.crates.io/ht/tp/http,2026-11-06T16:04:54.345961+00:00
+http-body,1.1.0,1.1.0,1.1.0,current stable,,,https://index.crates.io/ht/tp/http-body,2026-11-06T16:04:54.338682+00:00
+http-body-util,0.1.5,0.1.5,0.1.5,current stable,,,https://index.crates.io/ht/tp/http-body-util,2026-11-06T16:04:54.354025+00:00
+httparse,1.10.1,1.10.1,1.10.1,current stable,,,https://index.crates.io/ht/tp/httparse,2026-11-06T16:04:54.355749+00:00
+hybrid-array,0.4.15,0.4.15,0.4.15,current stable,,,https://index.crates.io/hy/br/hybrid-array,2026-11-06T16:04:54.367229+00:00
+hyper,1.11.1,1.12.0,1.12.0,current stable,,,https://index.crates.io/hy/pe/hyper,2026-11-06T16:04:54.412958+00:00
+hyper-rustls,0.27.10,0.27.10,0.27.10,current stable,,,https://index.crates.io/hy/pe/hyper-rustls,2026-11-06T16:04:54.382313+00:00
+hyper-util,0.1.21,0.1.21,0.1.21,current stable,,,https://index.crates.io/hy/pe/hyper-util,2026-11-06T16:04:54.419518+00:00
+icu_collections,2.3.0,2.4.0,2.4.0,current stable,,,https://index.crates.io/ic/u_/icu_collections,2026-11-06T16:04:54.423832+00:00
+icu_locale_core,2.3.0,2.4.0,2.4.0,current stable,,,https://index.crates.io/ic/u_/icu_locale_core,2026-11-06T16:04:54.444293+00:00
+icu_normalizer,2.3.0,2.4.0,2.4.0,current stable,,,https://index.crates.io/ic/u_/icu_normalizer,2026-11-06T16:04:54.447364+00:00
+icu_normalizer_data,2.3.0,2.4.0,2.4.0,current stable,,,https://index.crates.io/ic/u_/icu_normalizer_data,2026-11-06T16:04:54.440430+00:00
+icu_properties,2.3.0,2.4.0,2.4.0,current stable,,,https://index.crates.io/ic/u_/icu_properties,2026-11-06T16:04:54.467552+00:00
+icu_properties_data,2.3.0,2.4.0,2.4.0,current stable,,,https://index.crates.io/ic/u_/icu_properties_data,2026-11-06T16:04:54.465471+00:00
+icu_provider,2.3.1,2.4.0,2.4.0,current stable,,,https://index.crates.io/ic/u_/icu_provider,2026-11-06T16:04:54.476561+00:00
+idna,1.1.0,1.1.0,1.1.0,current stable,,,https://index.crates.io/id/na/idna,2026-11-06T16:04:54.489226+00:00
+idna_adapter,1.2.2,1.2.2,1.2.2,current stable,,,https://index.crates.io/id/na/idna_adapter,2026-11-06T16:04:54.487510+00:00
+image,0.25.10,0.25.10,0.25.10,current stable,"Cargo.toml:workspace.dependencies; typhoon-native/Cargo.toml:dependencies; vendor/eframe/Cargo.toml:target.cfg(not(target_arch = ""wasm32"")).dependencies; vendor/eframe/Cargo.toml:target.cfg(target_arch = ""wasm32"").dependencies",,https://index.crates.io/im/ag/image,2026-11-06T16:04:54.516485+00:00
+image-webp,0.2.4,0.2.4,0.2.4,current stable,,,https://index.crates.io/im/ag/image-webp,2026-11-06T16:04:54.505425+00:00
+indexmap,2.14.2,2.14.2,2.14.2,current stable,,,https://index.crates.io/in/de/indexmap,2026-11-06T16:04:54.524089+00:00
+inout,0.1.4; 0.2.2,0.1.4; 0.2.5,0.2.5,retained upstream constraint,,0.1.4: cipher@0.4.4 requires ^0.1,https://index.crates.io/in/ou/inout,2026-11-06T16:04:54.531713+00:00
+ipnet,2.12.2,2.12.2,2.12.2,current stable,,,https://index.crates.io/ip/ne/ipnet,2026-11-06T16:04:54.539931+00:00
+itertools,0.15.0,0.15.0,0.15.0,current stable,,,https://index.crates.io/it/er/itertools,2026-11-06T16:04:54.552308+00:00
+itoa,1.0.18,1.0.18,1.0.18,current stable,,,https://index.crates.io/it/oa/itoa,2026-11-06T16:04:54.552901+00:00
+jni,0.22.4,0.22.4,0.22.4,current stable,,,https://index.crates.io/3/j/jni,2026-11-06T16:04:54.569695+00:00
+jni-macros,0.22.4,0.22.4,0.22.4,current stable,,,https://index.crates.io/jn/i-/jni-macros,2026-11-06T16:04:54.571891+00:00
+jni-sys,0.3.1; 0.4.1,0.3.1; 0.4.1,0.4.1,retained upstream constraint,,0.3.1: ndk-sys@0.6.0+11769913 requires ^0.3.0; ndk@0.9.0 requires ^0.3,https://index.crates.io/jn/i-/jni-sys,2026-11-06T16:04:54.574199+00:00
+jni-sys-macros,0.4.1,0.4.1,0.4.1,current stable,,,https://index.crates.io/jn/i-/jni-sys-macros,2026-11-06T16:04:54.589709+00:00
+jobserver,0.1.35,0.1.35,0.1.35,current stable,,,https://index.crates.io/jo/bs/jobserver,2026-11-06T16:04:54.591821+00:00
+js-sys,0.3.106,0.3.107,0.3.107,current stable,"vendor/eframe/Cargo.toml:target.cfg(target_arch = ""wasm32"").dependencies",,https://index.crates.io/js/-s/js-sys,2026-11-06T16:04:54.602020+00:00
+keyring-core,1.0.0,1.0.1,1.0.1,current stable,Cargo.toml:workspace.dependencies; typhoon-engine/Cargo.toml:dependencies,,https://index.crates.io/ke/yr/keyring-core,2026-11-06T16:04:54.610674+00:00
+khronos_api,3.1.0,3.1.0,3.1.0,current stable,,,https://index.crates.io/kh/ro/khronos_api,2026-11-06T16:04:54.610847+00:00
+kurbo,0.13.1,0.13.1,0.13.1,current stable,,,https://index.crates.io/ku/rb/kurbo,2026-11-06T16:04:54.630154+00:00
+lazy_static,1.5.1,1.5.1,1.5.1,current stable,,,https://index.crates.io/la/zy/lazy_static,2026-11-06T16:04:54.628156+00:00
+leb128fmt,0.1.0,0.1.0,0.1.0,current stable,,,https://index.crates.io/le/b1/leb128fmt,2026-11-06T16:04:54.631144+00:00
+libc,0.2.190,0.2.191,0.2.191,current stable,Cargo.toml:workspace.dependencies; typhoon-engine/Cargo.toml:dependencies,,https://index.crates.io/li/bc/libc,2026-11-06T16:04:54.655666+00:00
+libdbus-sys,0.2.7,0.2.7,0.2.7,current stable,,,https://index.crates.io/li/bd/libdbus-sys,2026-11-06T16:04:54.650324+00:00
+libloading,0.8.9,0.8.9,0.9.0,retained upstream constraint,,"0.8.9: ash@0.38.0+1.3.281 requires ^0.8; dlib@0.5.3 requires >=0.7, <0.9; glutin@0.32.3 requires ^0.8.0; wgpu-hal@30.0.1 requires ^0.8 [cfg(not(target_arch = ""wasm32""))]; wgpu-hal@30.0.1 requires ^0.8 [cfg(target_os = ""emscripten"")]; x11rb@0.13.2 requires ^0.8.0",https://index.crates.io/li/bl/libloading,2026-11-06T16:04:54.653117+00:00
+libm,0.2.16,0.2.16,0.2.16,current stable,,,https://index.crates.io/li/bm/libm,2026-11-06T16:04:54.673267+00:00
+libmimalloc-sys,0.1.49,0.1.49,0.1.49,current stable,,,https://index.crates.io/li/bm/libmimalloc-sys,2026-11-06T16:04:54.676205+00:00
+libredox,0.1.25,0.1.25,0.2.0,retained upstream constraint,,"0.1.25: orbclient@0.3.55 requires ^0.1 [cfg(target_os = ""redox"")]",https://index.crates.io/li/br/libredox,2026-11-06T16:04:54.679527+00:00
+libsqlite3-sys,0.38.2,0.39.1,0.39.1,current stable,,,https://index.crates.io/li/bs/libsqlite3-sys,2026-11-06T16:04:54.700107+00:00
+linebender_resource_handle,0.1.1,0.1.1,0.1.1,current stable,,,https://index.crates.io/li/ne/linebender_resource_handle,2026-11-06T16:04:54.696044+00:00
+linux-raw-sys,0.12.1; 0.4.15,0.12.1; 0.4.15,0.12.1,retained upstream constraint,,"0.4.15: rustix@0.38.44 requires ^0.4.14 [cfg(all(any(target_os = ""android"", target_os = ""linux""), any(rustix_use_libc, miri, not(all(target_os = ""linux"", any(target_endian = ""little"", target_arch = ""s390x""), any(target_arch = ""arm"", all(target_arch = ""aarch64"", target_pointer_width = ""64""), target_arch = ""riscv64"", all(rustix_use_experimental_asm, target_arch = ""powerpc64""), all(rustix_use_experimental_asm, target_arch = ""s390x""), all(rustix_use_experimental_asm, target_arch = ""mips""), all(rustix_use_experimental_asm, target_arch = ""mips32r6""), all(rustix_use_experimental_asm, target_arch = ""mips64""), all(rustix_use_experimental_asm, target_arch = ""mips64r6""), target_arch = ""x86"", all(target_arch = ""x86_64"", target_pointer_width = ""64"")))))))]; rustix@0.38.44 requires ^0.4.14 [cfg(all(not(rustix_use_libc), not(miri), target_os = ""linux"", any(target_endian = ""little"", target_arch = ""s390x""), any(target_arch = ""arm"", all(target_arch = ""aarch64"", target_pointer_width = ""64""), target_arch = ""riscv64"", all(rustix_use_experimental_asm, target_arch = ""powerpc64""), all(rustix_use_experimental_asm, target_arch = ""s390x""), all(rustix_use_experimental_asm, target_arch = ""mips""), all(rustix_use_experimental_asm, target_arch = ""mips32r6""), all(rustix_use_experimental_asm, target_arch = ""mips64""), all(rustix_use_experimental_asm, target_arch = ""mips64r6""), target_arch = ""x86"", all(target_arch = ""x86_64"", target_pointer_width = ""64""))))]",https://index.crates.io/li/nu/linux-raw-sys,2026-11-06T16:04:54.711017+00:00
+litemap,0.8.3,0.8.3,0.8.3,current stable,,,https://index.crates.io/li/te/litemap,2026-11-06T16:04:54.718143+00:00
+litrs,1.0.0,1.0.1,1.0.1,current stable,,,https://index.crates.io/li/tr/litrs,2026-11-06T16:04:54.727199+00:00
+lock_api,0.4.14,0.4.14,0.5.0,retained upstream constraint,,0.4.14: parking_lot@0.12.5 requires ^0.4.14,https://index.crates.io/lo/ck/lock_api,2026-11-06T16:04:54.737429+00:00
+log,0.4.34,0.4.35,0.4.35,current stable,vendor/eframe/Cargo.toml:dependencies,,https://index.crates.io/3/l/log,2026-11-06T16:04:54.742636+00:00
+lru-slab,0.1.3,0.1.3,0.1.3,current stable,,,https://index.crates.io/lr/u-/lru-slab,2026-11-06T16:04:54.749189+00:00
+markup5ever,0.39.0,0.40.0,0.40.0,current stable,,,https://index.crates.io/ma/rk/markup5ever,2026-11-06T16:04:54.765424+00:00
+matchers,0.2.0,0.2.0,0.2.0,current stable,,,https://index.crates.io/ma/tc/matchers,2026-11-06T16:04:54.763565+00:00
+memchr,2.8.3,2.8.3,2.8.3,current stable,,,https://index.crates.io/me/mc/memchr,2026-11-06T16:04:54.769723+00:00
+memmap2,0.9.11,0.9.12,0.9.12,current stable,,,https://index.crates.io/me/mm/memmap2,2026-11-06T16:04:54.786119+00:00
+mimalloc,0.1.52,0.1.52,0.1.52,current stable,Cargo.toml:workspace.dependencies; typhoon-native/Cargo.toml:dependencies,,https://index.crates.io/mi/ma/mimalloc,2026-11-06T16:04:54.788591+00:00
+miniz_oxide,0.8.9; 0.9.1,0.8.9; 0.9.1,0.9.1,retained upstream constraint,,0.8.9: png@0.18.1 requires ^0.8,https://index.crates.io/mi/ni/miniz_oxide,2026-11-06T16:04:54.790096+00:00
+mio,1.2.3,1.2.4,1.2.4,current stable,,,https://index.crates.io/3/m/mio,2026-11-06T16:04:54.817827+00:00
+moxcms,0.8.1,0.8.1,0.9.1,retained upstream constraint,,0.8.1: image@0.25.10 requires ^0.8.0,https://index.crates.io/mo/xc/moxcms,2026-11-06T16:04:54.809239+00:00
+naga,30.0.1,30.0.1,30.0.1,current stable,,,https://index.crates.io/na/ga/naga,2026-11-06T16:04:54.829831+00:00
+naga-types,30.0.1,30.0.1,30.0.1,current stable,,,https://index.crates.io/na/ga/naga-types,2026-11-06T16:04:54.831624+00:00
+ndk,0.9.0,0.9.0,0.9.0,current stable,,,https://index.crates.io/3/n/ndk,2026-11-06T16:04:54.839120+00:00
+ndk-context,0.1.1,0.1.1,0.1.1,current stable,,,https://index.crates.io/nd/k-/ndk-context,2026-11-06T16:04:54.847401+00:00
+ndk-sys,0.6.0+11769913,0.6.0+11769913,0.6.0+11769913,current stable,,,https://index.crates.io/nd/k-/ndk-sys,2026-11-06T16:04:54.849879+00:00
+new_debug_unreachable,1.0.6,1.0.6,1.0.6,current stable,,,https://index.crates.io/ne/w_/new_debug_unreachable,2026-11-06T16:04:54.858652+00:00
+nohash-hasher,0.2.0,0.2.0,0.2.0,current stable,,,https://index.crates.io/no/ha/nohash-hasher,2026-11-06T16:04:54.863977+00:00
+nom,,8.0.0,8.0.0,current stable,,,https://index.crates.io/3/n/nom,2026-11-06T16:04:54.874949+00:00
+num,0.4.3,0.4.3,0.4.3,current stable,,,https://index.crates.io/3/n/num,2026-11-06T16:04:54.884251+00:00
+num-bigint,0.4.8,0.4.8,0.5.1,retained upstream constraint,,0.4.8: num-rational@0.4.2 requires ^0.4.0; num@0.4.3 requires ^0.4.5,https://index.crates.io/nu/m-/num-bigint,2026-11-06T16:04:54.887512+00:00
+num-complex,0.4.6,0.4.6,0.4.6,current stable,,,https://index.crates.io/nu/m-/num-complex,2026-11-06T16:04:54.893583+00:00
+num-conv,0.2.2,0.2.2,0.2.2,current stable,,,https://index.crates.io/nu/m-/num-conv,2026-11-06T16:04:54.906243+00:00
+num-integer,0.1.47,0.1.47,0.1.47,current stable,,,https://index.crates.io/nu/m-/num-integer,2026-11-06T16:04:54.907790+00:00
+num-iter,0.1.46,0.1.46,0.1.46,current stable,,,https://index.crates.io/nu/m-/num-iter,2026-11-06T16:04:54.911010+00:00
+num-rational,0.4.2,0.4.2,0.4.2,current stable,,,https://index.crates.io/nu/m-/num-rational,2026-11-06T16:04:54.928393+00:00
+num-traits,0.2.19,0.2.19,0.2.19,current stable,,,https://index.crates.io/nu/m-/num-traits,2026-11-06T16:04:54.931690+00:00
+num_enum,0.7.6,0.7.6,0.7.6,current stable,,,https://index.crates.io/nu/m_/num_enum,2026-11-06T16:04:54.929627+00:00
+num_enum_derive,0.7.6,0.7.6,0.7.6,current stable,,,https://index.crates.io/nu/m_/num_enum_derive,2026-11-06T16:04:54.951639+00:00
+objc-sys,0.3.5,0.3.5,0.3.5,current stable,,,https://index.crates.io/ob/jc/objc-sys,2026-11-06T16:04:54.950374+00:00
+objc2,0.5.2; 0.6.4,0.5.3; 0.6.5,0.6.5,retained upstream constraint,"vendor/eframe/Cargo.toml:target.cfg(any(target_os = ""macos"")).dependencies","0.5.3: block2@0.5.1 requires ^0.5.2; objc2-app-kit@0.2.2 requires ^0.5.2; objc2-cloud-kit@0.2.2 requires ^0.5.2; objc2-contacts@0.2.2 requires ^0.5.2; objc2-core-data@0.2.2 requires ^0.5.2; objc2-core-image@0.2.2 requires ^0.5.2; objc2-core-location@0.2.2 requires ^0.5.2; objc2-foundation@0.2.2 requires ^0.5.2; objc2-link-presentation@0.2.2 requires ^0.5.2; objc2-metal@0.2.2 requires ^0.5.2; objc2-quartz-core@0.2.2 requires ^0.5.2; objc2-symbols@0.2.2 requires ^0.5.2; objc2-ui-kit@0.2.2 requires ^0.5.2; objc2-uniform-type-identifiers@0.2.2 requires ^0.5.2; objc2-user-notifications@0.2.2 requires ^0.5.2; winit@0.30.13 requires ^0.5.2 [cfg(any(target_os = ""ios"", target_os = ""macos""))]",https://index.crates.io/ob/jc/objc2,2026-11-06T16:04:54.956281+00:00
+objc2-app-kit,0.2.2; 0.3.2,0.2.2; 0.3.2,0.3.2,retained upstream constraint,"vendor/eframe/Cargo.toml:target.cfg(any(target_os = ""macos"")).dependencies","0.2.2: objc2-link-presentation@0.2.2 requires ^0.2.2 [cfg(target_os = ""macos"")]; winit@0.30.13 requires ^0.2.2 [cfg(target_os = ""macos"")]",https://index.crates.io/ob/jc/objc2-app-kit,2026-11-06T16:04:54.988056+00:00
+objc2-cloud-kit,0.2.2,0.2.2,0.3.2,retained upstream constraint,,0.2.2: objc2-ui-kit@0.2.2 requires ^0.2.2,https://index.crates.io/ob/jc/objc2-cloud-kit,2026-11-06T16:04:54.975997+00:00
+objc2-contacts,0.2.2,0.2.2,0.3.2,retained upstream constraint,,"0.2.2: objc2-core-location@0.2.2 requires ^0.2.2 [cfg(not(target_os = ""tvos""))]",https://index.crates.io/ob/jc/objc2-contacts,2026-11-06T16:04:54.980396+00:00
+objc2-core-data,0.2.2,0.2.2,0.3.2,retained upstream constraint,,"0.2.2: objc2-app-kit@0.2.2 requires ^0.2.2 [cfg(target_vendor = ""apple"")]; objc2-ui-kit@0.2.2 requires ^0.2.2",https://index.crates.io/ob/jc/objc2-core-data,2026-11-06T16:04:55.002376+00:00
+objc2-core-foundation,0.3.2,0.3.2,0.3.2,current stable,,,https://index.crates.io/ob/jc/objc2-core-foundation,2026-11-06T16:04:55.002850+00:00
+objc2-core-graphics,0.3.2,0.3.2,0.3.2,current stable,,,https://index.crates.io/ob/jc/objc2-core-graphics,2026-11-06T16:04:55.014102+00:00
+objc2-core-image,0.2.2,0.2.2,0.3.2,retained upstream constraint,,"0.2.2: objc2-app-kit@0.2.2 requires ^0.2.2 [cfg(target_vendor = ""apple"")]; objc2-ui-kit@0.2.2 requires ^0.2.2 [cfg(not(target_os = ""watchos""))]",https://index.crates.io/ob/jc/objc2-core-image,2026-11-06T16:04:55.026459+00:00
+objc2-core-location,0.2.2,0.2.2,0.3.2,retained upstream constraint,,0.2.2: objc2-cloud-kit@0.2.2 requires ^0.2.2; objc2-ui-kit@0.2.2 requires ^0.2.2; objc2-user-notifications@0.2.2 requires ^0.2.2,https://index.crates.io/ob/jc/objc2-core-location,2026-11-06T16:04:55.025390+00:00
+objc2-encode,4.1.0,4.1.0,4.1.0,current stable,,,https://index.crates.io/ob/jc/objc2-encode,2026-11-06T16:04:55.036558+00:00
+objc2-foundation,0.2.2; 0.3.2,0.2.2; 0.3.2,0.3.2,retained upstream constraint,"vendor/eframe/Cargo.toml:target.cfg(any(target_os = ""macos"")).dependencies","0.2.2: objc2-app-kit@0.2.2 requires ^0.2.2; objc2-cloud-kit@0.2.2 requires ^0.2.2; objc2-contacts@0.2.2 requires ^0.2.2; objc2-core-data@0.2.2 requires ^0.2.2; objc2-core-image@0.2.2 requires ^0.2.2; objc2-core-location@0.2.2 requires ^0.2.2; objc2-link-presentation@0.2.2 requires ^0.2.2; objc2-metal@0.2.2 requires ^0.2.2; objc2-quartz-core@0.2.2 requires ^0.2.2; objc2-symbols@0.2.2 requires ^0.2.2; objc2-ui-kit@0.2.2 requires ^0.2.2; objc2-uniform-type-identifiers@0.2.2 requires ^0.2.2; objc2-user-notifications@0.2.2 requires ^0.2.2; winit@0.30.13 requires ^0.2.2 [cfg(target_os = ""ios"")]; winit@0.30.13 requires ^0.2.2 [cfg(target_os = ""macos"")]",https://index.crates.io/ob/jc/objc2-foundation,2026-11-06T16:04:55.052649+00:00
+objc2-io-surface,0.3.2,0.3.2,0.3.2,current stable,,,https://index.crates.io/ob/jc/objc2-io-surface,2026-11-06T16:04:55.049868+00:00
+objc2-link-presentation,0.2.2,0.2.2,0.3.2,retained upstream constraint,,"0.2.2: objc2-ui-kit@0.2.2 requires ^0.2.2 [cfg(not(target_os = ""watchos""))]",https://index.crates.io/ob/jc/objc2-link-presentation,2026-11-06T16:04:55.056045+00:00
+objc2-metal,0.2.2; 0.3.2,0.2.2; 0.3.2,0.3.2,retained upstream constraint,,0.2.2: objc2-core-image@0.2.2 requires ^0.2.2; objc2-quartz-core@0.2.2 requires ^0.2.2,https://index.crates.io/ob/jc/objc2-metal,2026-11-06T16:04:55.074378+00:00
+objc2-quartz-core,0.2.2; 0.3.2,0.2.2; 0.3.2,0.3.2,retained upstream constraint,,"0.2.2: objc2-app-kit@0.2.2 requires ^0.2.2 [cfg(target_vendor = ""apple"")]; objc2-ui-kit@0.2.2 requires ^0.2.2 [cfg(not(target_os = ""watchos""))]",https://index.crates.io/ob/jc/objc2-quartz-core,2026-11-06T16:04:55.075239+00:00
+objc2-symbols,0.2.2,0.2.2,0.3.2,retained upstream constraint,,0.2.2: objc2-ui-kit@0.2.2 requires ^0.2.2,https://index.crates.io/ob/jc/objc2-symbols,2026-11-06T16:04:55.077071+00:00
+objc2-ui-kit,0.2.2; 0.3.2,0.2.2; 0.3.2,0.3.2,retained upstream constraint,,"0.2.2: winit@0.30.13 requires ^0.2.2 [cfg(target_os = ""ios"")]",https://index.crates.io/ob/jc/objc2-ui-kit,2026-11-06T16:04:55.107747+00:00
+objc2-uniform-type-identifiers,0.2.2,0.2.2,0.3.2,retained upstream constraint,,0.2.2: objc2-ui-kit@0.2.2 requires ^0.2.2,https://index.crates.io/ob/jc/objc2-uniform-type-identifiers,2026-11-06T16:04:55.096651+00:00
+objc2-user-notifications,0.2.2,0.2.2,0.3.2,retained upstream constraint,,0.2.2: objc2-ui-kit@0.2.2 requires ^0.2.2,https://index.crates.io/ob/jc/objc2-user-notifications,2026-11-06T16:04:55.097142+00:00
+object,,0.39.1,0.40.0,retained upstream constraint,,0.39.1: ar_archive_writer@0.5.3 requires ^0.39,https://index.crates.io/ob/je/object,2026-11-06T16:04:55.131581+00:00
+once_cell,1.21.4,1.21.4,1.21.4,current stable,,,https://index.crates.io/on/ce/once_cell,2026-11-06T16:04:55.122865+00:00
+openssl-probe,0.2.1,0.2.2,0.2.2,current stable,,,https://index.crates.io/op/en/openssl-probe,2026-11-06T16:04:55.132447+00:00
+orbclient,0.3.55,0.3.55,0.4.6,retained upstream constraint,,"0.3.55: winit@0.30.13 requires ^0.3.47 [cfg(target_os = ""redox"")]",https://index.crates.io/or/bc/orbclient,2026-11-06T16:04:55.156965+00:00
+ordered-float,5.5.0,5.5.1,5.5.1,current stable,,,https://index.crates.io/or/de/ordered-float,2026-11-06T16:04:55.160562+00:00
+os_pipe,,1.2.3,1.2.3,current stable,,,https://index.crates.io/os/_p/os_pipe,2026-11-06T16:04:55.161809+00:00
+parking_lot,0.12.5,0.12.5,0.13.0,retained upstream constraint,vendor/eframe/Cargo.toml:dependencies,"0.12.5: arboard@3.7.0 requires ^0.12 [cfg(all(unix, not(any(target_os = ""macos"", target_os = ""android"", target_os = ""emscripten""))))]; eframe@0.37.0 requires ^0.12.5; epaint@0.37.0 requires ^0.12.5; prometheus@0.14.0 requires ^0.12; serial_test@4.0.1 requires ^0.12; string_cache@0.11.0 requires ^0.12; wgpu-core@30.0.1 requires ^0.12.3; wgpu-hal@30.0.1 requires ^0.12.3; wgpu@30.0.1 requires ^0.12.3",https://index.crates.io/pa/rk/parking_lot,2026-11-06T16:04:55.191282+00:00
+parking_lot_core,0.9.12,0.9.12,0.10.0,retained upstream constraint,,0.9.12: parking_lot@0.12.5 requires ^0.9.12,https://index.crates.io/pa/rk/parking_lot_core,2026-11-06T16:04:55.188969+00:00
+pbkdf2,0.13.0,0.13.0,0.13.0,current stable,Cargo.toml:workspace.dependencies; typhoon-engine/Cargo.toml:dependencies,,https://index.crates.io/pb/kd/pbkdf2,2026-11-06T16:04:55.195090+00:00
+peniko,0.6.1,0.6.1,0.6.1,current stable,,,https://index.crates.io/pe/ni/peniko,2026-11-06T16:04:55.213755+00:00
+percent-encoding,2.3.2,2.3.2,2.3.2,current stable,"vendor/eframe/Cargo.toml:target.cfg(target_arch = ""wasm32"").dependencies",,https://index.crates.io/pe/rc/percent-encoding,2026-11-06T16:04:55.215693+00:00
+pest,2.9.2,2.9.5,2.9.5,current stable,Cargo.toml:workspace.dependencies; typhoon-transpiler/Cargo.toml:dependencies,,https://index.crates.io/pe/st/pest,2026-11-06T16:04:55.222665+00:00
+pest_derive,2.9.2,2.9.5,2.9.5,current stable,Cargo.toml:workspace.dependencies; typhoon-transpiler/Cargo.toml:dependencies,,https://index.crates.io/pe/st/pest_derive,2026-11-06T16:04:55.247074+00:00
+pest_generator,2.9.2,2.9.5,2.9.5,current stable,,,https://index.crates.io/pe/st/pest_generator,2026-11-06T16:04:55.243356+00:00
+pest_meta,2.9.2,2.9.5,2.9.5,current stable,,,https://index.crates.io/pe/st/pest_meta,2026-11-06T16:04:55.249033+00:00
+pest_stack_guard,,1.0.1,1.0.1,current stable,,,https://index.crates.io/pe/st/pest_stack_guard,2026-11-06T16:04:55.267862+00:00
+petgraph,,0.8.3,0.8.3,current stable,,,https://index.crates.io/pe/tg/petgraph,2026-11-06T16:04:55.277025+00:00
+phf,0.13.1,0.14.0,0.14.0,current stable,,,https://index.crates.io/3/p/phf,2026-11-06T16:04:55.273601+00:00
+phf_codegen,0.13.1,0.14.0,0.14.0,current stable,,,https://index.crates.io/ph/f_/phf_codegen,2026-11-06T16:04:55.295501+00:00
+phf_generator,0.13.1,0.14.0,0.14.0,current stable,,,https://index.crates.io/ph/f_/phf_generator,2026-11-06T16:04:55.299139+00:00
+phf_macros,0.13.1,0.14.0,0.14.0,current stable,,,https://index.crates.io/ph/f_/phf_macros,2026-11-06T16:04:55.301510+00:00
+phf_shared,0.13.1,0.14.0,0.14.0,current stable,,,https://index.crates.io/ph/f_/phf_shared,2026-11-06T16:04:55.318324+00:00
+pin-project,1.1.13,1.1.13,1.1.13,current stable,,,https://index.crates.io/pi/n-/pin-project,2026-11-06T16:04:55.329549+00:00
+pin-project-internal,1.1.13,1.1.13,1.1.13,current stable,,,https://index.crates.io/pi/n-/pin-project-internal,2026-11-06T16:04:55.331758+00:00
+pin-project-lite,0.2.17,0.2.17,0.2.17,current stable,,,https://index.crates.io/pi/n-/pin-project-lite,2026-11-06T16:04:55.340214+00:00
+pkg-config,0.3.34,0.3.34,0.3.34,current stable,,,https://index.crates.io/pk/g-/pkg-config,2026-11-06T16:04:55.352944+00:00
+plain,0.2.3,0.2.3,0.2.3,current stable,,,https://index.crates.io/pl/ai/plain,2026-11-06T16:04:55.353815+00:00
+png,0.18.1,0.18.1,0.18.1,current stable,,,https://index.crates.io/3/p/png,2026-11-06T16:04:55.367690+00:00
+polling,3.11.0,3.11.0,3.11.0,current stable,,,https://index.crates.io/po/ll/polling,2026-11-06T16:04:55.384298+00:00
+pollster,0.4.0; 1.0.1,0.4.0; 1.0.1,1.0.1,retained upstream constraint,"Cargo.toml:workspace.dependencies; typhoon-native/Cargo.toml:dependencies; vendor/eframe/Cargo.toml:target.cfg(not(target_arch = ""wasm32"")).dependencies","0.4.0: rfd@0.17.2 requires ^0.4 [cfg(any(target_os = ""linux"", target_os = ""freebsd"", target_os = ""dragonfly"", target_os = ""netbsd"", target_os = ""openbsd""))]",https://index.crates.io/po/ll/pollster,2026-11-06T16:04:55.375610+00:00
+polycool,0.4.0,0.4.0,0.4.0,current stable,,,https://index.crates.io/po/ly/polycool,2026-11-06T16:04:55.381888+00:00
+polyval,0.7.3,0.7.3,0.7.3,current stable,,,https://index.crates.io/po/ly/polyval,2026-11-06T16:04:55.393577+00:00
+portable-atomic,1.15.0,1.15.0,1.15.0,current stable,,,https://index.crates.io/po/rt/portable-atomic,2026-11-06T16:04:55.403514+00:00
+portable-atomic-util,0.2.8,0.2.8,0.2.8,current stable,,,https://index.crates.io/po/rt/portable-atomic-util,2026-11-06T16:04:55.406755+00:00
+potential_utf,0.1.6,0.1.6,0.1.6,current stable,,,https://index.crates.io/po/te/potential_utf,2026-11-06T16:04:55.404581+00:00
+powerfmt,0.2.0,0.2.1,0.2.1,current stable,,,https://index.crates.io/po/we/powerfmt,2026-11-06T16:04:55.414976+00:00
+precomputed-hash,0.1.1,0.1.1,0.1.1,current stable,,,https://index.crates.io/pr/ec/precomputed-hash,2026-11-06T16:04:55.426177+00:00
+presser,0.3.1,0.3.1,0.3.1,current stable,,,https://index.crates.io/pr/es/presser,2026-11-06T16:04:55.429317+00:00
+proc-macro-crate,3.5.0,3.5.0,3.5.0,current stable,,,https://index.crates.io/pr/oc/proc-macro-crate,2026-11-06T16:04:55.428428+00:00
+proc-macro2,1.0.107,1.0.107,1.0.107,current stable,,,https://index.crates.io/pr/oc/proc-macro2,2026-11-06T16:04:55.444784+00:00
+profiling,1.0.18,1.0.18,1.0.18,current stable,vendor/eframe/Cargo.toml:dependencies,,https://index.crates.io/pr/of/profiling,2026-11-06T16:04:55.457101+00:00
+prometheus,0.14.0,0.14.0,0.14.0,current stable,Cargo.toml:workspace.dependencies; typhoon-native/Cargo.toml:dependencies,,https://index.crates.io/pr/om/prometheus,2026-11-06T16:04:55.460097+00:00
+psl-types,2.0.11,2.0.11,2.0.11,current stable,,,https://index.crates.io/ps/l-/psl-types,2026-11-06T16:04:55.451123+00:00
+psm,,0.1.32,0.1.32,current stable,,,https://index.crates.io/3/p/psm,2026-11-06T16:04:55.468033+00:00
+publicsuffix,2.3.0,2.3.0,2.3.0,current stable,,,https://index.crates.io/pu/bl/publicsuffix,2026-11-06T16:04:55.483673+00:00
+pulldown-cmark,0.13.4,0.13.6,0.13.6,current stable,,,https://index.crates.io/pu/ll/pulldown-cmark,2026-11-06T16:04:55.489117+00:00
+pxfm,0.1.30,0.1.30,0.1.30,current stable,,,https://index.crates.io/px/fm/pxfm,2026-11-06T16:04:55.484559+00:00
+quick-error,2.0.1,2.0.1,2.0.1,current stable,,,https://index.crates.io/qu/ic/quick-error,2026-11-06T16:04:55.489744+00:00
+quick-xml,0.41.0,0.41.0,0.42.0,retained upstream constraint,,0.41.0: wayland-scanner@0.31.11 requires ^0.41,https://index.crates.io/qu/ic/quick-xml,2026-11-06T16:04:55.516642+00:00
+quinn,0.11.12,0.11.12,0.11.12,current stable,,,https://index.crates.io/qu/in/quinn,2026-11-06T16:04:55.531007+00:00
+quinn-proto,0.11.19,0.11.19,0.11.19,current stable,,,https://index.crates.io/qu/in/quinn-proto,2026-11-06T16:04:55.536024+00:00
+quinn-udp,0.5.16,0.5.16,0.6.3,retained upstream constraint,,0.5.16: quinn@0.11.12 requires ^0.5 [as udp],https://index.crates.io/qu/in/quinn-udp,2026-11-06T16:04:55.518632+00:00
+quote,1.0.47,1.0.47,1.0.47,current stable,,,https://index.crates.io/qu/ot/quote,2026-11-06T16:04:55.558545+00:00
+r-efi,5.3.0; 6.0.0,5.3.0; 6.0.0,7.1.0,retained upstream constraint,,"5.3.0: getrandom@0.3.4 requires ^5.1 [cfg(all(target_os = ""uefi"", getrandom_backend = ""efi_rng""))] | 6.0.0: getrandom@0.4.3 requires ^6 [cfg(all(target_os = ""uefi"", getrandom_backend = ""efi_rng""))]",https://index.crates.io/r-/ef/r-efi,2026-11-06T16:04:55.547401+00:00
+rand,0.10.3,0.10.3,0.10.3,current stable,Cargo.toml:workspace.dependencies; typhoon-engine/Cargo.toml:dependencies,,https://index.crates.io/ra/nd/rand,2026-11-06T16:04:55.571046+00:00
+rand_core,0.10.1,0.10.1,0.10.1,current stable,,,https://index.crates.io/ra/nd/rand_core,2026-11-06T16:04:55.561477+00:00
+rand_pcg,0.10.2,0.10.2,0.10.2,current stable,,,https://index.crates.io/ra/nd/rand_pcg,2026-11-06T16:04:55.572522+00:00
+raw-window-handle,0.6.2,0.6.2,0.6.2,current stable,vendor/eframe/Cargo.toml:dependencies,,https://index.crates.io/ra/w-/raw-window-handle,2026-11-06T16:04:55.580566+00:00
+raw-window-metal,1.1.0,1.1.0,1.1.0,current stable,,,https://index.crates.io/ra/w-/raw-window-metal,2026-11-06T16:04:55.586823+00:00
+read-fonts,0.41.0,0.41.0,0.46.0,retained upstream constraint,,0.41.0: harfrust@0.12.0 requires ^0.41.0; skrifa@0.44.0 requires ^0.41.0,https://index.crates.io/re/ad/read-fonts,2026-11-06T16:04:55.605805+00:00
+redox_syscall,0.4.1; 0.5.18; 0.9.4,0.4.1; 0.5.18; 0.9.5,0.9.5,retained upstream constraint,,"0.4.1: winit@0.30.13 requires ^0.4.1 [cfg(target_os = ""redox"")] | 0.5.18: parking_lot_core@0.9.12 requires ^0.5 [cfg(target_os = ""redox"")]",https://index.crates.io/re/do/redox_syscall,2026-11-06T16:04:55.600184+00:00
+regex,1.13.1,1.13.1,1.13.1,current stable,Cargo.toml:workspace.dependencies; typhoon-native/Cargo.toml:dependencies,,https://index.crates.io/re/ge/regex,2026-11-06T16:04:55.622189+00:00
+regex-automata,0.4.18,0.4.18,0.4.18,current stable,,,https://index.crates.io/re/ge/regex-automata,2026-11-06T16:04:55.626901+00:00
+regex-syntax,0.8.11,0.8.11,0.8.11,current stable,,,https://index.crates.io/re/ge/regex-syntax,2026-11-06T16:04:55.632244+00:00
+renderdoc-sys,1.1.0,1.1.0,1.1.0,current stable,,,https://index.crates.io/re/nd/renderdoc-sys,2026-11-06T16:04:55.633923+00:00
+reqwest,0.13.5,0.13.5,0.13.5,current stable,Cargo.toml:workspace.dependencies; typhoon-broker-runtime/Cargo.toml:dependencies; typhoon-engine/Cargo.toml:dependencies; typhoon-native/Cargo.toml:dependencies,,https://index.crates.io/re/qw/reqwest,2026-11-06T16:04:55.707295+00:00
+rfd,0.17.2,0.17.2,0.17.2,current stable,Cargo.toml:workspace.dependencies; typhoon-native/Cargo.toml:dependencies,,https://index.crates.io/3/r/rfd,2026-11-06T16:04:55.671384+00:00
+ring,0.17.14,0.17.14,0.17.14,current stable,,,https://index.crates.io/ri/ng/ring,2026-11-06T16:04:55.665411+00:00
+rmp,0.8.15,0.8.15,0.8.15,current stable,,,https://index.crates.io/3/r/rmp,2026-11-06T16:04:55.654614+00:00
+rmp-serde,1.3.1,1.3.1,1.3.1,current stable,Cargo.toml:workspace.dependencies; typhoon-engine/Cargo.toml:dependencies,,https://index.crates.io/rm/p-/rmp-serde,2026-11-06T16:04:55.709067+00:00
+ron,,,0.12.3,manifest-only optional declaration,vendor/eframe/Cargo.toml:dependencies,,https://index.crates.io/3/r/ron,2026-11-06T16:04:55.724563+00:00
+rusqlite,0.40.2,0.41.1,0.41.1,current stable,Cargo.toml:workspace.dependencies; typhoon-engine/Cargo.toml:dependencies,,https://index.crates.io/ru/sq/rusqlite,2026-11-06T16:04:55.756226+00:00
+rustc-hash,1.1.0; 2.1.3,1.1.0; 2.1.3,2.1.3,retained upstream constraint,,1.1.0: naga-types@30.0.1 requires ^1.1; naga@30.0.1 requires ^1.1; wgpu-core@30.0.1 requires ^1.1,https://index.crates.io/ru/st/rustc-hash,2026-11-06T16:04:55.732492+00:00
+rustc_version,0.4.1,0.4.1,0.4.1,current stable,,,https://index.crates.io/ru/st/rustc_version,2026-11-06T16:04:55.742879+00:00
+rustix,0.38.44; 1.1.5,0.38.44; 1.1.6,1.1.6,retained upstream constraint,,"0.38.44: calloop-wayland-source@0.3.0 requires ^0.38.4; calloop@0.13.0 requires ^0.38; smithay-client-toolkit@0.19.2 requires ^0.38.15; winit@0.30.13 requires ^0.38.4 [cfg(all(unix, not(any(target_os = ""redox"", target_family = ""wasm"", target_os = ""android"", target_os = ""ios"", target_os = ""macos""))))]",https://index.crates.io/ru/st/rustix,2026-11-06T16:04:55.814873+00:00
+rustls,0.23.45,0.23.46,0.23.46,current stable,Cargo.toml:workspace.dependencies; typhoon-native/Cargo.toml:dependencies,,https://index.crates.io/ru/st/rustls,2026-11-06T16:04:55.779183+00:00
+rustls-native-certs,0.8.4,0.8.5,0.8.5,current stable,,,https://index.crates.io/ru/st/rustls-native-certs,2026-11-06T16:04:55.781740+00:00
+rustls-pki-types,1.15.1,1.15.1,1.15.1,current stable,,,https://index.crates.io/ru/st/rustls-pki-types,2026-11-06T16:04:55.816043+00:00
+rustls-platform-verifier,0.7.1,0.7.1,0.7.1,current stable,,,https://index.crates.io/ru/st/rustls-platform-verifier,2026-11-06T16:04:55.833196+00:00
+rustls-platform-verifier-android,0.2.0,0.2.0,0.2.0,current stable,,,https://index.crates.io/ru/st/rustls-platform-verifier-android,2026-11-06T16:04:55.830858+00:00
+rustls-webpki,0.103.15,0.103.16,0.103.16,current stable,,,https://index.crates.io/ru/st/rustls-webpki,2026-11-06T16:04:55.853103+00:00
+rustversion,1.0.23,1.0.23,1.0.23,current stable,,,https://index.crates.io/ru/st/rustversion,2026-11-06T16:04:55.847463+00:00
+ryu,1.0.23,1.0.23,1.0.23,current stable,,,https://index.crates.io/3/r/ryu,2026-11-06T16:04:55.856000+00:00
+same-file,1.0.6,1.0.6,1.0.6,current stable,,,https://index.crates.io/sa/me/same-file,2026-11-06T16:04:55.860657+00:00
+schannel,0.1.29,0.1.30,0.1.30,current stable,,,https://index.crates.io/sc/ha/schannel,2026-11-06T16:04:55.873635+00:00
+scoped-tls,1.0.1,1.0.1,1.0.1,current stable,,,https://index.crates.io/sc/op/scoped-tls,2026-11-06T16:04:55.874480+00:00
+scopeguard,1.2.0,1.2.0,1.2.0,current stable,,,https://index.crates.io/sc/op/scopeguard,2026-11-06T16:04:55.876403+00:00
+scraper,0.27.0,0.29.0,0.29.0,current stable,Cargo.toml:workspace.dependencies; typhoon-engine/Cargo.toml:dependencies,,https://index.crates.io/sc/ra/scraper,2026-11-06T16:04:55.885256+00:00
+security-framework,3.7.0,3.7.0,3.7.0,current stable,,,https://index.crates.io/se/cu/security-framework,2026-11-06T16:04:55.906128+00:00
+security-framework-sys,2.17.0,2.17.0,2.17.0,current stable,,,https://index.crates.io/se/cu/security-framework-sys,2026-11-06T16:04:55.897579+00:00
+selectors,0.38.0,0.41.0,0.42.0,retained upstream constraint,,0.41.0: scraper@0.29.0 requires ^0.41.0,https://index.crates.io/se/le/selectors,2026-11-06T16:04:55.910142+00:00
+self_cell,1.3.0,1.3.0,1.3.0,current stable,,,https://index.crates.io/se/lf/self_cell,2026-11-06T16:04:55.912079+00:00
+semver,1.0.28,1.0.28,1.0.28,current stable,,,https://index.crates.io/se/mv/semver,2026-11-06T16:04:55.929907+00:00
+send_wrapper,,0.6.0,0.6.0,current stable,"vendor/eframe/Cargo.toml:target.cfg(target_arch = ""wasm32"").dependencies",,https://index.crates.io/se/nd/send_wrapper,2026-11-06T16:04:56.165436+00:00
+serde,1.0.229,1.0.229,1.0.229,current stable,Cargo.toml:workspace.dependencies; typhoon-broker-runtime/Cargo.toml:dependencies; typhoon-engine/Cargo.toml:dependencies; typhoon-native/Cargo.toml:dependencies; typhoon-transpiler/Cargo.toml:dependencies; vendor/eframe/Cargo.toml:dependencies,,https://index.crates.io/se/rd/serde,2026-11-06T16:04:55.952442+00:00
+serde_core,1.0.229,1.0.229,1.0.229,current stable,,,https://index.crates.io/se/rd/serde_core,2026-11-06T16:04:55.933027+00:00
+serde_derive,1.0.229,1.0.229,1.0.229,current stable,,,https://index.crates.io/se/rd/serde_derive,2026-11-06T16:04:55.972662+00:00
+serde_json,1.0.151,1.0.154,1.0.154,current stable,Cargo.toml:workspace.dependencies; typhoon-broker-runtime/Cargo.toml:dependencies; typhoon-engine/Cargo.toml:dependencies; typhoon-native/Cargo.toml:dependencies,,https://index.crates.io/se/rd/serde_json,2026-11-06T16:04:55.984237+00:00
+serde_urlencoded,0.7.1,0.7.1,0.7.1,current stable,,,https://index.crates.io/se/rd/serde_urlencoded,2026-11-06T16:04:55.987122+00:00
+serial_test,4.0.1,4.0.1,4.0.1,current stable,Cargo.toml:workspace.dependencies; typhoon-engine/Cargo.toml:dev-dependencies,,https://index.crates.io/se/ri/serial_test,2026-11-06T16:04:56.011832+00:00
+serial_test_derive,4.0.1,4.0.1,4.0.1,current stable,,,https://index.crates.io/se/ri/serial_test_derive,2026-11-06T16:04:56.009264+00:00
+servo_arc,0.4.3,0.5.0,0.6.0,retained upstream constraint,,0.5.0: selectors@0.41.0 requires ^0.5.0,https://index.crates.io/se/rv/servo_arc,2026-11-06T16:04:56.007837+00:00
+sha1,0.11.0,0.11.0,0.11.0,current stable,,,https://index.crates.io/sh/a1/sha1,2026-11-06T16:04:56.032062+00:00
+sha2,0.10.9; 0.11.0,0.10.9; 0.11.1,0.11.1,retained upstream constraint,Cargo.toml:workspace.dependencies; typhoon-engine/Cargo.toml:dependencies,0.10.9: dbus-secret-service@4.1.0 requires ^0.10,https://index.crates.io/sh/a2/sha2,2026-11-06T16:04:56.039191+00:00
+sharded-slab,0.1.7,0.1.7,0.1.7,current stable,,,https://index.crates.io/sh/ar/sharded-slab,2026-11-06T16:04:56.034825+00:00
+shlex,2.0.1,2.0.1,2.0.1,current stable,,,https://index.crates.io/sh/le/shlex,2026-11-06T16:04:56.055386+00:00
+simd-adler32,0.3.10,0.3.10,0.3.10,current stable,,,https://index.crates.io/si/md/simd-adler32,2026-11-06T16:04:56.054484+00:00
+simd_cesu8,1.2.0,1.2.0,1.2.0,current stable,,,https://index.crates.io/si/md/simd_cesu8,2026-11-06T16:04:56.060278+00:00
+simdutf8,0.1.5,0.1.5,0.1.5,current stable,,,https://index.crates.io/si/md/simdutf8,2026-11-06T16:04:56.078611+00:00
+siphasher,1.0.4,1.0.4,1.0.4,current stable,,,https://index.crates.io/si/ph/siphasher,2026-11-06T16:04:56.077045+00:00
+skrifa,0.44.0,0.44.0,0.49.0,retained upstream constraint,,0.44.0: epaint@0.37.0 requires ^0.44.0; glifo@0.3.0 requires ^0.44.0,https://index.crates.io/sk/ri/skrifa,2026-11-06T16:04:56.092125+00:00
+slab,0.4.12,0.4.12,0.4.12,current stable,,,https://index.crates.io/sl/ab/slab,2026-11-06T16:04:56.099057+00:00
+slotmap,1.1.1,1.1.1,1.1.1,current stable,,,https://index.crates.io/sl/ot/slotmap,2026-11-06T16:04:56.100805+00:00
+smallvec,1.16.2,1.16.4,1.16.4,current stable,,,https://index.crates.io/sm/al/smallvec,2026-11-06T16:04:56.119024+00:00
+smithay-client-toolkit,0.19.2; 0.20.0,0.19.2; 0.20.0,0.21.1,retained upstream constraint,,"0.19.2: winit@0.30.13 requires ^0.19.2 [cfg(all(unix, not(any(target_os = ""redox"", target_family = ""wasm"", target_os = ""android"", target_os = ""ios"", target_os = ""macos"")))), as sctk] | 0.20.0: smithay-clipboard@0.7.3 requires ^0.20.0 [as sctk]",https://index.crates.io/sm/it/smithay-client-toolkit,2026-11-06T16:04:56.129849+00:00
+smithay-clipboard,0.7.3,0.7.3,0.7.3,current stable,,,https://index.crates.io/sm/it/smithay-clipboard,2026-11-06T16:04:56.121810+00:00
+smol_str,0.2.2,0.2.2,0.3.7,retained upstream constraint,,0.2.2: winit@0.30.13 requires ^0.2.0,https://index.crates.io/sm/ol/smol_str,2026-11-06T16:04:56.141139+00:00
+socket2,0.6.5,0.6.5,0.6.5,current stable,,,https://index.crates.io/so/ck/socket2,2026-11-06T16:04:56.148978+00:00
+spirv,0.4.0+sdk-1.4.341.0,0.4.0+sdk-1.4.341.0,0.4.0+sdk-1.4.341.0,current stable,,,https://index.crates.io/sp/ir/spirv,2026-11-06T16:04:56.150878+00:00
+stable_deref_trait,1.2.1,1.2.1,1.2.1,current stable,,,https://index.crates.io/st/ab/stable_deref_trait,2026-11-06T16:04:56.161662+00:00
+stacker,,0.1.25,0.1.25,current stable,,,https://index.crates.io/st/ac/stacker,2026-11-06T16:04:56.168713+00:00
+static_assertions,1.1.0,1.1.0,1.1.0,current stable,vendor/eframe/Cargo.toml:dependencies,,https://index.crates.io/st/at/static_assertions,2026-11-06T16:04:56.171354+00:00
+string_cache,0.9.0,0.11.0,0.11.0,current stable,,,https://index.crates.io/st/ri/string_cache,2026-11-06T16:04:56.191818+00:00
+string_cache_codegen,0.6.1,0.11.2,0.11.2,current stable,,,https://index.crates.io/st/ri/string_cache_codegen,2026-11-06T16:04:56.187873+00:00
+subtle,2.6.1,2.6.1,2.6.1,current stable,,,https://index.crates.io/su/bt/subtle,2026-11-06T16:04:56.193323+00:00
+syn,2.0.119; 3.0.6,2.0.119; 3.0.9,3.0.9,retained upstream constraint,,"2.0.119: cssparser-macros@0.7.1 requires >=2, <4; derive_more-impl@2.1.1 requires ^2.0.45; jni-macros@0.22.4 requires ^2.0; jni-sys-macros@0.4.1 requires ^2; num_enum_derive@0.7.6 requires ^2; phf_macros@0.14.0 requires ^2; pin-project-internal@1.1.13 requires ^2.0.1; thiserror-impl@1.0.69 requires ^2.0.87; windows-implement@0.60.2 requires ^2.0; windows-interface@0.59.3 requires ^2.0; zerocopy-derive@0.8.63 requires ^2.0.46; zeroize_derive@1.5.0 requires ^2",https://index.crates.io/3/s/syn,2026-11-06T16:04:56.232735+00:00
+sync_wrapper,1.0.2,1.0.2,1.0.2,current stable,,,https://index.crates.io/sy/nc/sync_wrapper,2026-11-06T16:04:56.233616+00:00
+synstructure,0.14.0,0.14.0,0.14.0,current stable,,,https://index.crates.io/sy/ns/synstructure,2026-11-06T16:04:56.235662+00:00
+tempfile,3.27.0,3.27.0,3.27.0,current stable,Cargo.toml:workspace.dependencies; typhoon-engine/Cargo.toml:dev-dependencies,,https://index.crates.io/te/mp/tempfile,2026-11-06T16:04:56.239586+00:00
+tendril,0.5.1,0.5.1,0.5.1,current stable,,,https://index.crates.io/te/nd/tendril,2026-11-06T16:04:56.257265+00:00
+thiserror,1.0.69; 2.0.21,1.0.69; 2.0.21,2.0.21,retained upstream constraint,Cargo.toml:workspace.dependencies; typhoon-transpiler/Cargo.toml:dependencies,1.0.69: calloop@0.13.0 requires ^1.0.7; ndk@0.9.0 requires ^1.0.23; smithay-client-toolkit@0.19.2 requires ^1.0.30,https://index.crates.io/th/is/thiserror,2026-11-06T16:04:56.266531+00:00
+thiserror-impl,1.0.69; 2.0.21,1.0.69; 2.0.21,2.0.21,retained upstream constraint,,1.0.69: thiserror@1.0.69 requires =1.0.69,https://index.crates.io/th/is/thiserror-impl,2026-11-06T16:04:56.271505+00:00
+thread_local,1.1.10,1.1.10,1.1.10,current stable,,,https://index.crates.io/th/re/thread_local,2026-11-06T16:04:56.268688+00:00
+tiff,0.11.3,0.11.3,0.11.3,current stable,,,https://index.crates.io/ti/ff/tiff,2026-11-06T16:04:56.282214+00:00
+time,0.3.55,0.3.55,0.3.55,current stable,,,https://index.crates.io/ti/me/time,2026-11-06T16:04:56.313975+00:00
+time-core,0.1.9,0.1.9,0.1.9,current stable,,,https://index.crates.io/ti/me/time-core,2026-11-06T16:04:56.293436+00:00
+time-macros,0.2.32,0.2.32,0.2.32,current stable,,,https://index.crates.io/ti/me/time-macros,2026-11-06T16:04:56.303495+00:00
+tinystr,0.8.4,0.8.5,0.8.5,current stable,,,https://index.crates.io/ti/ny/tinystr,2026-11-06T16:04:56.316790+00:00
+tinyvec,1.13.3,1.13.3,1.13.3,current stable,,,https://index.crates.io/ti/ny/tinyvec,2026-11-06T16:04:56.326819+00:00
+tokio,1.53.1,1.54.1,1.54.1,current stable,Cargo.toml:workspace.dependencies; typhoon-broker-runtime/Cargo.toml:dependencies; typhoon-engine/Cargo.toml:dependencies; typhoon-native/Cargo.toml:dependencies,,https://index.crates.io/to/ki/tokio,2026-11-06T16:04:56.387448+00:00
+tokio-macros,2.7.2,2.7.2,2.7.2,current stable,,,https://index.crates.io/to/ki/tokio-macros,2026-11-06T16:04:56.344393+00:00
+tokio-rustls,0.26.6,0.26.6,0.26.6,current stable,,,https://index.crates.io/to/ki/tokio-rustls,2026-11-06T16:04:56.353158+00:00
+tokio-tungstenite,0.30.0,0.30.0,0.30.0,current stable,Cargo.toml:workspace.dependencies; typhoon-engine/Cargo.toml:dependencies,,https://index.crates.io/to/ki/tokio-tungstenite,2026-11-06T16:04:56.357561+00:00
+toml_datetime,1.1.1+spec-1.1.0,1.1.3+spec-1.1.0,1.1.3+spec-1.1.0,current stable,,,https://index.crates.io/to/ml/toml_datetime,2026-11-06T16:04:56.393058+00:00
+toml_edit,0.25.15+spec-1.1.0,0.25.19+spec-1.1.0,0.25.19+spec-1.1.0,current stable,,,https://index.crates.io/to/ml/toml_edit,2026-11-06T16:04:56.433263+00:00
+toml_parser,1.1.3+spec-1.1.0,1.1.5+spec-1.1.0,1.1.5+spec-1.1.0,current stable,,,https://index.crates.io/to/ml/toml_parser,2026-11-06T16:04:56.408193+00:00
+tower,0.5.3,0.5.3,0.5.3,current stable,,,https://index.crates.io/to/we/tower,2026-11-06T16:04:56.422414+00:00
+tower-http,0.6.11,0.6.11,0.7.1,retained upstream constraint,,"0.6.11: reqwest@0.13.5 requires ^0.6.8 [cfg(not(all(target_arch = ""wasm32"", any(target_os = ""unknown"", target_os = ""none""))))]",https://index.crates.io/to/we/tower-http,2026-11-06T16:04:56.444851+00:00
+tower-layer,0.3.3,0.3.3,0.3.3,current stable,,,https://index.crates.io/to/we/tower-layer,2026-11-06T16:04:56.434114+00:00
+tower-service,0.3.3,0.3.3,0.3.3,current stable,,,https://index.crates.io/to/we/tower-service,2026-11-06T16:04:56.473240+00:00
+tracing,0.1.44,0.1.44,0.1.44,current stable,Cargo.toml:workspace.dependencies; typhoon-broker-runtime/Cargo.toml:dependencies; typhoon-engine/Cargo.toml:dependencies; typhoon-native/Cargo.toml:dependencies; typhoon-transpiler/Cargo.toml:dependencies,,https://index.crates.io/tr/ac/tracing,2026-11-06T16:04:56.469258+00:00
+tracing-core,0.1.36,0.1.36,0.1.36,current stable,,,https://index.crates.io/tr/ac/tracing-core,2026-11-06T16:04:56.461561+00:00
+tracing-subscriber,0.3.23,0.3.23,0.3.23,current stable,Cargo.toml:workspace.dependencies; typhoon-native/Cargo.toml:dependencies,,https://index.crates.io/tr/ac/tracing-subscriber,2026-11-06T16:04:56.486571+00:00
+tree_magic_mini,,3.2.2,3.2.2,current stable,,,https://index.crates.io/tr/ee/tree_magic_mini,2026-11-06T16:04:56.488099+00:00
+try-lock,0.2.5,0.2.5,0.2.5,current stable,,,https://index.crates.io/tr/y-/try-lock,2026-11-06T16:04:56.491656+00:00
+tungstenite,0.30.0,0.30.0,0.30.0,current stable,,,https://index.crates.io/tu/ng/tungstenite,2026-11-06T16:04:56.505701+00:00
+type-map,0.5.1,0.5.1,0.5.1,current stable,,,https://index.crates.io/ty/pe/type-map,2026-11-06T16:04:56.513605+00:00
+typenum,1.20.1,1.20.1,1.20.1,current stable,,,https://index.crates.io/ty/pe/typenum,2026-11-06T16:04:56.515767+00:00
+ucd-trie,0.1.7,0.1.7,0.1.7,current stable,,,https://index.crates.io/uc/d-/ucd-trie,2026-11-06T16:04:56.513212+00:00
+unicase,2.9.0,2.10.0,2.10.0,current stable,,,https://index.crates.io/un/ic/unicase,2026-11-06T16:04:56.530556+00:00
+unicode-general-category,1.1.0,1.1.0,1.1.0,current stable,,,https://index.crates.io/un/ic/unicode-general-category,2026-11-06T16:04:56.536673+00:00
+unicode-ident,1.0.26,1.0.27,1.0.27,current stable,,,https://index.crates.io/un/ic/unicode-ident,2026-11-06T16:04:56.535391+00:00
+unicode-properties,,0.1.5,0.1.5,current stable,,,https://index.crates.io/un/ic/unicode-properties,2026-11-06T16:04:56.537741+00:00
+unicode-segmentation,1.13.3,1.13.3,1.13.3,current stable,,,https://index.crates.io/un/ic/unicode-segmentation,2026-11-06T16:04:56.554398+00:00
+unicode-width,0.2.2,0.2.3,0.2.3,current stable,,,https://index.crates.io/un/ic/unicode-width,2026-11-06T16:04:56.557639+00:00
+universal-hash,0.6.1,0.6.1,0.6.1,current stable,,,https://index.crates.io/un/iv/universal-hash,2026-11-06T16:04:56.559433+00:00
+untrusted,0.9.0,0.9.0,0.9.0,current stable,,,https://index.crates.io/un/tr/untrusted,2026-11-06T16:04:56.571725+00:00
+url,2.5.8,2.5.8,2.5.8,current stable,,,https://index.crates.io/3/u/url,2026-11-06T16:04:56.582324+00:00
+utf8_iter,1.0.4,1.1.0,1.1.0,current stable,,,https://index.crates.io/ut/f8/utf8_iter,2026-11-06T16:04:56.577114+00:00
+utf_types,,1.0.0,1.0.0,current stable,,,https://index.crates.io/ut/f_/utf_types,2026-11-06T16:04:56.582918+00:00
+uuid,1.27.0,1.29.0,1.29.0,current stable,,,https://index.crates.io/uu/id/uuid,2026-11-06T16:04:56.614247+00:00
+vcpkg,0.2.15,0.2.15,0.2.15,current stable,,,https://index.crates.io/vc/pk/vcpkg,2026-11-06T16:04:56.599436+00:00
+vello_common,0.1.0,0.2.0,0.3.0,retained upstream constraint,,0.2.0: glifo@0.3.0 requires ^0.2.0; vello_cpu@0.2.0 requires ^0.2.0,https://index.crates.io/ve/ll/vello_common,2026-11-06T16:04:56.604740+00:00
+vello_cpu,0.1.0,0.2.0,0.3.0,retained upstream constraint,,0.2.0: epaint@0.37.0 requires ^0.2.0,https://index.crates.io/ve/ll/vello_cpu,2026-11-06T16:04:56.615861+00:00
+version_check,0.9.5,0.9.5,0.9.5,current stable,,,https://index.crates.io/ve/rs/version_check,2026-11-06T16:04:56.629824+00:00
+walkdir,2.5.0,2.5.0,2.5.0,current stable,,,https://index.crates.io/wa/lk/walkdir,2026-11-06T16:04:56.641752+00:00
+want,0.3.1,0.3.2,0.3.2,current stable,,,https://index.crates.io/wa/nt/want,2026-11-06T16:04:56.636562+00:00
+wasi,0.11.1+wasi-snapshot-preview1,0.11.1+wasi-snapshot-preview1,0.14.7+wasi-0.2.4,retained upstream constraint,,"0.11.1+wasi-snapshot-preview1: getrandom@0.2.17 requires ^0.11 [cfg(target_os = ""wasi"")]; mio@1.2.4 requires ^0.11.0 [cfg(target_os = ""wasi"")]",https://index.crates.io/wa/si/wasi,2026-11-06T16:04:56.638685+00:00
+wasip2,1.0.4+wasi-0.2.12,1.0.4+wasi-0.2.12,2.0.1+wasi-0.2.12,retained upstream constraint,,"1.0.4+wasi-0.2.12: getrandom@0.3.4 requires ^1 [cfg(all(target_arch = ""wasm32"", target_os = ""wasi"", target_env = ""p2""))]",https://index.crates.io/wa/si/wasip2,2026-11-06T16:04:56.652074+00:00
+wasm-bindgen,0.2.129,0.2.130,0.2.130,current stable,"vendor/eframe/Cargo.toml:target.cfg(target_arch = ""wasm32"").dependencies",,https://index.crates.io/wa/sm/wasm-bindgen,2026-11-06T16:04:56.686509+00:00
+wasm-bindgen-futures,0.4.79,0.4.80,0.4.80,current stable,,,https://index.crates.io/wa/sm/wasm-bindgen-futures,2026-11-06T16:04:56.678191+00:00
+wasm-bindgen-macro,0.2.129,0.2.130,0.2.130,current stable,,,https://index.crates.io/wa/sm/wasm-bindgen-macro,2026-11-06T16:04:56.672532+00:00
+wasm-bindgen-macro-support,0.2.129,0.2.130,0.2.130,current stable,,,https://index.crates.io/wa/sm/wasm-bindgen-macro-support,2026-11-06T16:04:56.692557+00:00
+wasm-bindgen-shared,0.2.129,0.2.130,0.2.130,current stable,,,https://index.crates.io/wa/sm/wasm-bindgen-shared,2026-11-06T16:04:56.714858+00:00
+wasm-encoder,0.261.0,0.263.0,0.263.0,current stable,Cargo.toml:workspace.dependencies; typhoon-transpiler/Cargo.toml:dependencies,,https://index.crates.io/wa/sm/wasm-encoder,2026-11-06T16:04:56.723558+00:00
+wayland-backend,0.3.17,0.3.17,0.3.17,current stable,,,https://index.crates.io/wa/yl/wayland-backend,2026-11-06T16:04:56.726812+00:00
+wayland-client,0.31.15,0.31.15,0.31.15,current stable,,,https://index.crates.io/wa/yl/wayland-client,2026-11-06T16:04:56.737595+00:00
+wayland-csd-frame,0.3.0,0.3.0,0.3.0,current stable,,,https://index.crates.io/wa/yl/wayland-csd-frame,2026-11-06T16:04:56.746527+00:00
+wayland-cursor,0.31.14,0.31.14,0.31.14,current stable,,,https://index.crates.io/wa/yl/wayland-cursor,2026-11-06T16:04:56.764779+00:00
+wayland-protocols,0.32.13,0.32.13,0.32.13,current stable,,,https://index.crates.io/wa/yl/wayland-protocols,2026-11-06T16:04:56.762958+00:00
+wayland-protocols-experimental,20250721.0.1,20250721.0.1,20251230.0.3,retained upstream constraint,,20250721.0.1: smithay-client-toolkit@0.20.0 requires ^20250721.0.1,https://index.crates.io/wa/yl/wayland-protocols-experimental,2026-11-06T16:04:56.767035+00:00
+wayland-protocols-misc,0.3.12,0.3.12,0.3.12,current stable,,,https://index.crates.io/wa/yl/wayland-protocols-misc,2026-11-06T16:04:56.773977+00:00
+wayland-protocols-plasma,0.3.12,0.3.12,0.3.12,current stable,,,https://index.crates.io/wa/yl/wayland-protocols-plasma,2026-11-06T16:04:56.789149+00:00
+wayland-protocols-wlr,0.3.12,0.3.12,0.3.12,current stable,,,https://index.crates.io/wa/yl/wayland-protocols-wlr,2026-11-06T16:04:56.792305+00:00
+wayland-scanner,0.31.11,0.31.11,0.31.11,current stable,,,https://index.crates.io/wa/yl/wayland-scanner,2026-11-06T16:04:56.798323+00:00
+wayland-sys,0.31.11,0.31.11,0.31.11,current stable,,,https://index.crates.io/wa/yl/wayland-sys,2026-11-06T16:04:56.808734+00:00
+web-sys,0.3.106,0.3.107,0.3.107,current stable,"vendor/eframe/Cargo.toml:target.cfg(target_arch = ""wasm32"").dependencies",,https://index.crates.io/we/b-/web-sys,2026-11-06T16:04:57.014381+00:00
+web-time,1.1.0,1.1.0,1.1.0,current stable,vendor/eframe/Cargo.toml:dependencies,,https://index.crates.io/we/b-/web-time,2026-11-06T16:04:56.820159+00:00
+web_atoms,0.2.6,0.3.0,0.3.0,current stable,,,https://index.crates.io/we/b_/web_atoms,2026-11-06T16:04:56.824619+00:00
+webbrowser,1.2.4,1.2.6,1.2.6,current stable,,,https://index.crates.io/we/bb/webbrowser,2026-11-06T16:04:56.838760+00:00
+webpki-root-certs,1.0.9,1.0.11,1.0.11,current stable,,,https://index.crates.io/we/bp/webpki-root-certs,2026-11-06T16:04:56.841119+00:00
+weezl,0.1.12,0.1.12,0.2.1,retained upstream constraint,,0.1.12: tiff@0.11.3 requires ^0.1.10,https://index.crates.io/we/ez/weezl,2026-11-06T16:04:56.848922+00:00
+wgpu,30.0.1,30.0.1,30.0.1,current stable,"Cargo.toml:workspace.dependencies; typhoon-native/Cargo.toml:dependencies; vendor/eframe/Cargo.toml:target.cfg(target_arch = ""wasm32"").dependencies",,https://index.crates.io/wg/pu/wgpu,2026-11-06T16:04:57.034229+00:00
+wgpu-core,30.0.1,30.0.1,30.0.1,current stable,,,https://index.crates.io/wg/pu/wgpu-core,2026-11-06T16:04:57.054459+00:00
+wgpu-core-deps-windows-linux-android,30.0.1,30.0.1,30.0.1,current stable,,,https://index.crates.io/wg/pu/wgpu-core-deps-windows-linux-android,2026-11-06T16:04:56.962985+00:00
+wgpu-hal,30.0.1,30.0.1,30.0.1,current stable,,,https://index.crates.io/wg/pu/wgpu-hal,2026-11-06T16:04:57.092250+00:00
+wgpu-naga-bridge,30.0.1,30.0.1,30.0.1,current stable,,,https://index.crates.io/wg/pu/wgpu-naga-bridge,2026-11-06T16:04:57.093323+00:00
+wgpu-types,30.0.1,30.0.1,30.0.1,current stable,,,https://index.crates.io/wg/pu/wgpu-types,2026-11-06T16:04:57.097550+00:00
+winapi-util,0.1.11,0.1.11,0.1.11,current stable,,,https://index.crates.io/wi/na/winapi-util,2026-11-06T16:04:57.093912+00:00
+windows,0.62.2,0.62.2,0.62.2,current stable,,,https://index.crates.io/wi/nd/windows,2026-11-06T16:04:57.177185+00:00
+windows-collections,0.3.2,0.3.2,0.100.0,retained upstream constraint,,0.3.2: windows@0.62.2 requires ^0.3.2,https://index.crates.io/wi/nd/windows-collections,2026-11-06T16:04:57.116309+00:00
+windows-core,0.62.2,0.62.2,0.100.0,retained upstream constraint,,0.62.2: windows-collections@0.3.2 requires ^0.62.2; windows-future@0.3.2 requires ^0.62.2; windows-numerics@0.3.1 requires ^0.62.2; windows@0.62.2 requires ^0.62.2,https://index.crates.io/wi/nd/windows-core,2026-11-06T16:04:57.118481+00:00
+windows-future,0.3.2,0.3.2,0.100.0,retained upstream constraint,,0.3.2: windows@0.62.2 requires ^0.3.2,https://index.crates.io/wi/nd/windows-future,2026-11-06T16:04:57.122000+00:00
+windows-implement,0.60.2,0.60.2,0.100.0,retained upstream constraint,,0.60.2: windows-core@0.62.2 requires ^0.60.2,https://index.crates.io/wi/nd/windows-implement,2026-11-06T16:04:57.137245+00:00
+windows-interface,0.59.3,0.59.3,0.100.0,retained upstream constraint,,0.59.3: windows-core@0.62.2 requires ^0.59.3,https://index.crates.io/wi/nd/windows-interface,2026-11-06T16:04:57.178717+00:00
+windows-link,0.2.1,0.2.1,0.100.0,retained upstream constraint,,0.2.1: gethostname@1.1.0 requires ^0.2.1 [cfg(windows)]; jni@0.22.4 requires ^0.2 [cfg(windows)]; libloading@0.8.9 requires ^0.2 [cfg(windows)]; parking_lot_core@0.9.12 requires ^0.2.0 [cfg(windows)]; windows-core@0.62.2 requires ^0.2.1; windows-future@0.3.2 requires ^0.2.1; windows-numerics@0.3.1 requires ^0.2.1; windows-result@0.4.1 requires ^0.2.1; windows-strings@0.5.1 requires ^0.2.1; windows-sys@0.61.2 requires ^0.2.1; windows-threading@0.2.1 requires ^0.2.1,https://index.crates.io/wi/nd/windows-link,2026-11-06T16:04:57.171589+00:00
+windows-numerics,0.3.1,0.3.1,0.100.0,retained upstream constraint,,0.3.1: windows@0.62.2 requires ^0.3.1,https://index.crates.io/wi/nd/windows-numerics,2026-11-06T16:04:57.196976+00:00
+windows-result,0.4.1,0.4.1,0.100.0,retained upstream constraint,,0.4.1: windows-core@0.62.2 requires ^0.4.1,https://index.crates.io/wi/nd/windows-result,2026-11-06T16:04:57.198418+00:00
+windows-strings,0.5.1,0.5.1,0.100.0,retained upstream constraint,,0.5.1: windows-core@0.62.2 requires ^0.5.1,https://index.crates.io/wi/nd/windows-strings,2026-11-06T16:04:57.200283+00:00
+windows-sys,0.52.0; 0.61.2,0.52.0; 0.61.2,0.61.2,retained upstream constraint,"Cargo.toml:workspace.dependencies; typhoon-native/Cargo.toml:target.cfg(windows).dependencies; vendor/eframe/Cargo.toml:target.cfg(any(target_os = ""windows"")).dependencies","0.52.0: glutin@0.32.3 requires ^0.52 [cfg(windows)]; glutin_egl_sys@0.7.1 requires ^0.52 [cfg(windows)]; ring@0.17.14 requires ^0.52 [cfg(all(all(target_arch = ""aarch64"", target_endian = ""little""), target_os = ""windows""))]; rustix@0.38.44 requires >=0.52, <=0.59 [cfg(windows)]; winit@0.30.13 requires ^0.52.0 [cfg(target_os = ""windows"")]",https://index.crates.io/wi/nd/windows-sys,2026-11-06T16:04:57.238465+00:00
+windows-targets,0.52.6,0.52.6,0.53.5,retained upstream constraint,,0.52.6: windows-sys@0.52.0 requires ^0.52.0,https://index.crates.io/wi/nd/windows-targets,2026-11-06T16:04:57.219414+00:00
+windows-threading,0.2.1,0.2.1,0.100.0,retained upstream constraint,,0.2.1: windows-future@0.3.2 requires ^0.2.1,https://index.crates.io/wi/nd/windows-threading,2026-11-06T16:04:57.219662+00:00
+windows_aarch64_gnullvm,0.52.6,0.52.6,0.53.1,retained upstream constraint,,0.52.6: windows-targets@0.52.6 requires ^0.52.6 [aarch64-pc-windows-gnullvm],https://index.crates.io/wi/nd/windows_aarch64_gnullvm,2026-11-06T16:04:57.221639+00:00
+windows_aarch64_msvc,0.52.6,0.52.6,0.53.1,retained upstream constraint,,"0.52.6: windows-targets@0.52.6 requires ^0.52.6 [cfg(all(target_arch = ""aarch64"", target_env = ""msvc"", not(windows_raw_dylib)))]",https://index.crates.io/wi/nd/windows_aarch64_msvc,2026-11-06T16:04:57.247129+00:00
+windows_i686_gnu,0.52.6,0.52.6,0.53.1,retained upstream constraint,,"0.52.6: windows-targets@0.52.6 requires ^0.52.6 [cfg(all(target_arch = ""x86"", target_env = ""gnu"", not(target_abi = ""llvm""), not(windows_raw_dylib)))]",https://index.crates.io/wi/nd/windows_i686_gnu,2026-11-06T16:04:57.246492+00:00
+windows_i686_gnullvm,0.52.6,0.52.6,0.53.1,retained upstream constraint,,0.52.6: windows-targets@0.52.6 requires ^0.52.6 [i686-pc-windows-gnullvm],https://index.crates.io/wi/nd/windows_i686_gnullvm,2026-11-06T16:04:57.253397+00:00
+windows_i686_msvc,0.52.6,0.52.6,0.53.1,retained upstream constraint,,"0.52.6: windows-targets@0.52.6 requires ^0.52.6 [cfg(all(target_arch = ""x86"", target_env = ""msvc"", not(windows_raw_dylib)))]",https://index.crates.io/wi/nd/windows_i686_msvc,2026-11-06T16:04:57.268079+00:00
+windows_x86_64_gnu,0.52.6,0.52.6,0.53.1,retained upstream constraint,,"0.52.6: windows-targets@0.52.6 requires ^0.52.6 [cfg(all(target_arch = ""x86_64"", target_env = ""gnu"", not(target_abi = ""llvm""), not(windows_raw_dylib)))]",https://index.crates.io/wi/nd/windows_x86_64_gnu,2026-11-06T16:04:57.271207+00:00
+windows_x86_64_gnullvm,0.52.6,0.52.6,0.53.1,retained upstream constraint,,0.52.6: windows-targets@0.52.6 requires ^0.52.6 [x86_64-pc-windows-gnullvm],https://index.crates.io/wi/nd/windows_x86_64_gnullvm,2026-11-06T16:04:57.272229+00:00
+windows_x86_64_msvc,0.52.6,0.52.6,0.53.1,retained upstream constraint,,"0.52.6: windows-targets@0.52.6 requires ^0.52.6 [cfg(all(any(target_arch = ""x86_64"", target_arch = ""arm64ec""), target_env = ""msvc"", not(windows_raw_dylib)))]",https://index.crates.io/wi/nd/windows_x86_64_msvc,2026-11-06T16:04:57.275748+00:00
+winit,0.30.13,0.30.13,0.30.13,current stable,"vendor/eframe/Cargo.toml:target.cfg(not(target_arch = ""wasm32"")).dependencies",,https://index.crates.io/wi/ni/winit,2026-11-06T16:04:57.338394+00:00
+winnow,1.0.4,1.0.5,1.0.5,current stable,,,https://index.crates.io/wi/nn/winnow,2026-11-06T16:04:57.312040+00:00
+wit-bindgen,0.57.1,0.57.1,0.63.0,retained upstream constraint,,0.57.1: wasip2@1.0.4+wasi-0.2.12 requires ^0.57.1,https://index.crates.io/wi/t-/wit-bindgen,2026-11-06T16:04:57.299569+00:00
+wl-clipboard-rs,,0.9.5,0.9.5,current stable,,,https://index.crates.io/wl/-c/wl-clipboard-rs,2026-11-06T16:04:57.314027+00:00
+writeable,0.6.4,0.6.4,0.6.4,current stable,,,https://index.crates.io/wr/it/writeable,2026-11-06T16:04:57.339742+00:00
+x11-dl,2.21.0,2.21.0,2.21.0,current stable,,,https://index.crates.io/x1/1-/x11-dl,2026-11-06T16:04:57.355668+00:00
+x11rb,0.13.2,0.13.2,0.14.0,retained upstream constraint,,"0.13.2: arboard@3.7.0 requires ^0.13 [cfg(all(unix, not(any(target_os = ""macos"", target_os = ""android"", target_os = ""emscripten""))))]; winit@0.30.13 requires ^0.13.0 [cfg(all(unix, not(any(target_os = ""redox"", target_family = ""wasm"", target_os = ""android"", target_os = ""ios"", target_os = ""macos""))))]",https://index.crates.io/x1/1r/x11rb,2026-11-06T16:04:57.361077+00:00
+x11rb-protocol,0.13.2,0.13.2,0.14.0,retained upstream constraint,,0.13.2: x11rb@0.13.2 requires ^0.13.2,https://index.crates.io/x1/1r/x11rb-protocol,2026-11-06T16:04:57.364879+00:00
+xcursor,0.3.11,0.3.11,0.3.11,current stable,,,https://index.crates.io/xc/ur/xcursor,2026-11-06T16:04:57.366574+00:00
+xkbcommon-dl,0.4.2,0.4.2,0.4.2,current stable,,,https://index.crates.io/xk/bc/xkbcommon-dl,2026-11-06T16:04:57.376080+00:00
+xkeysym,0.2.1,0.2.1,0.2.1,current stable,,,https://index.crates.io/xk/ey/xkeysym,2026-11-06T16:04:57.383277+00:00
+xml-rs,0.8.29,0.8.29,1.0.0,retained upstream constraint,,0.8.29: gl_generator@0.14.0 requires ^0.8,https://index.crates.io/xm/l-/xml-rs,2026-11-06T16:04:57.385595+00:00
+yoke,0.8.3,0.8.4,0.8.4,current stable,,,https://index.crates.io/yo/ke/yoke,2026-11-06T16:04:57.388680+00:00
+yoke-derive,0.8.4,0.8.4,0.8.4,current stable,,,https://index.crates.io/yo/ke/yoke-derive,2026-11-06T16:04:57.398641+00:00
+zerocopy,0.8.59,0.8.63,0.8.63,current stable,,,https://index.crates.io/ze/ro/zerocopy,2026-11-06T16:04:57.424687+00:00
+zerocopy-derive,0.8.59,0.8.63,0.8.63,current stable,,,https://index.crates.io/ze/ro/zerocopy-derive,2026-11-06T16:04:57.433190+00:00
+zerofrom,0.1.8,0.1.8,0.1.8,current stable,,,https://index.crates.io/ze/ro/zerofrom,2026-11-06T16:04:57.409278+00:00
+zerofrom-derive,0.1.8,0.1.8,0.1.8,current stable,,,https://index.crates.io/ze/ro/zerofrom-derive,2026-11-06T16:04:57.425696+00:00
+zeroize,1.9.0,1.9.1,1.9.1,current stable,Cargo.toml:workspace.dependencies; typhoon-engine/Cargo.toml:dependencies,,https://index.crates.io/ze/ro/zeroize,2026-11-06T16:04:57.438135+00:00
+zeroize_derive,1.5.0,1.5.0,1.5.0,current stable,,,https://index.crates.io/ze/ro/zeroize_derive,2026-11-06T16:04:57.455000+00:00
+zerotrie,0.2.5,0.2.5,0.2.5,current stable,,,https://index.crates.io/ze/ro/zerotrie,2026-11-06T16:04:57.457855+00:00
+zerovec,0.11.8,0.11.9,0.11.9,current stable,,,https://index.crates.io/ze/ro/zerovec,2026-11-06T16:04:57.463289+00:00
+zerovec-derive,0.11.6,0.11.7,0.11.7,current stable,,,https://index.crates.io/ze/ro/zerovec-derive,2026-11-06T16:04:57.460237+00:00
+zlib-rs,0.6.8,0.6.8,0.6.8,current stable,,,https://index.crates.io/zl/ib/zlib-rs,2026-11-06T16:04:57.479635+00:00
+zmij,1.0.23,1.0.23,1.0.23,current stable,,,https://index.crates.io/zm/ij/zmij,2026-11-06T16:04:57.483499+00:00
+zstd,0.14.0,0.14.3,0.14.3,current stable,Cargo.toml:workspace.dependencies; typhoon-engine/Cargo.toml:dependencies,,https://index.crates.io/zs/td/zstd,2026-11-06T16:04:57.493648+00:00
+zstd-safe,8.0.0,8.2.0,8.2.0,current stable,,,https://index.crates.io/zs/td/zstd-safe,2026-11-06T16:04:57.496149+00:00
+zstd-sys,2.1.0+zstd.1.5.7,2.1.2+zstd.1.5.7,2.1.2+zstd.1.5.7,current stable,,,https://index.crates.io/zs/td/zstd-sys,2026-11-06T16:04:57.508071+00:00
+zune-core,0.5.3,0.5.3,0.5.3,current stable,,,https://index.crates.io/zu/ne/zune-core,2026-11-06T16:04:57.504093+00:00
+zune-jpeg,0.5.15,0.5.15,0.5.15,current stable,,,https://index.crates.io/zu/ne/zune-jpeg,2026-11-06T16:04:57.519551+00:00

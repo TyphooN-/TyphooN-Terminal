@@ -1511,7 +1511,7 @@ fn armed_click_gate_over_central_panel() {
                 );
                 let resp = ui.interact(
                     body,
-                    ui.id().with("single_chart_body_drag"),
+                    ui.scope_id().with("single_chart_body_drag"),
                     egui::Sense::click_and_drag(),
                 );
                 per_phase.push((

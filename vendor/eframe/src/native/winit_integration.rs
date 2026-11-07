@@ -29,6 +29,19 @@ pub fn sleep_if_invisible_or_minimized(window: Option<&Window>) {
     }
 }
 
+/// What [`WinitApp::run_ui_and_paint`] runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PassMode {
+    /// Run [`crate::App::logic`], plus the ui and painting if the viewport is visible.
+    Full,
+
+    /// Run only [`crate::App::logic`]: no egui pass and no painting.
+    ///
+    /// Used when the window was asked to redraw, but the windowing system hasn't let it
+    /// (e.g. a Wayland compositor withholding frame callbacks from a hidden window).
+    LogicOnly,
+}
+
 /// Create an egui context, restoring it from storage if possible.
 pub fn create_egui_context(storage: Option<&dyn crate::Storage>) -> egui::Context {
     profiling::function_scope!();
@@ -97,16 +110,17 @@ pub trait WinitApp {
 
     fn save_and_destroy(&mut self);
 
-    /// TyphooN-Terminal local patch: when `background_tick` is true, run
-    /// [`crate::App::logic`] without running [`crate::App::ui`] or painting.
-    /// Used for windows whose compositor is withholding `RedrawRequested`
-    /// (e.g. a Wayland window on an inactive workspace), so app logic keeps
-    /// ticking while nothing can be presented.
+    /// TyphooN-Terminal local patch: with [`PassMode::LogicOnly`] (the former
+    /// local `background_tick = true`), run [`crate::App::logic`] without
+    /// running [`crate::App::ui`] or painting. Used for windows whose
+    /// compositor is withholding `RedrawRequested` (e.g. a Wayland window on an
+    /// inactive workspace), so app logic keeps ticking while nothing can be
+    /// presented.
     fn run_ui_and_paint(
         &mut self,
         event_loop: &ActiveEventLoop,
         window_id: WindowId,
-        background_tick: bool,
+        mode: PassMode,
     ) -> crate::Result<EventResult>;
 
     fn suspended(&mut self, event_loop: &ActiveEventLoop) -> crate::Result<EventResult>;

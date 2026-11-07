@@ -14,7 +14,7 @@ use crate::{
     Result, epi,
     native::{
         event_loop_context,
-        winit_integration::{EventResult, is_invisible_or_minimized},
+        winit_integration::{EventResult, PassMode, is_invisible_or_minimized},
     },
 };
 
@@ -25,6 +25,15 @@ use crate::{
 /// processing viewport commands like `Visible(true)`.
 /// See <https://github.com/emilk/egui/issues/7776>.
 const INVISIBLE_WINDOW_REPAINT_INTERVAL: Duration = Duration::from_millis(100);
+
+/// How long to wait for a requested `RedrawRequested` before running the app logic anyway.
+///
+/// On Wayland, `RedrawRequested` waits for the compositor's frame callback, and compositors
+/// may withhold those from a window that isn't shown (e.g. one covered by a fullscreen window),
+/// without telling us that it is occluded. Nothing we paint would be shown, and presenting could
+/// block, so until the compositor asks for a frame again we only run [`crate::App::logic`].
+/// See <https://github.com/emilk/egui/issues/5136>.
+const MISSED_REDRAW_TIMEOUT: Duration = Duration::from_millis(250);
 
 // ---------------------------------------------------------------------------
 // TyphooN-Terminal local patch: redraw-starvation watchdog.
@@ -37,11 +46,18 @@ const INVISIBLE_WINDOW_REPAINT_INTERVAL: Duration = Duration::from_millis(100);
 // ever runs the frame, and `App::logic` stops ticking until the window is
 // focused again. The watchdog detects a `request_redraw()` that has gone
 // undelivered for `REDRAW_STARVATION_THRESHOLD` and then drives throttled
-// background ticks (`run_ui_and_paint` with `background_tick = true`):
+// background ticks (`run_ui_and_paint` with `PassMode::LogicOnly`):
 // `App::logic` runs, `App::ui` and painting are skipped, so no swapchain
 // present can block on the withheld frame callbacks. The first genuinely
 // delivered `RedrawRequested` clears the starvation state and normal
 // painting resumes.
+//
+// Upstream 0.37 added `MISSED_REDRAW_TIMEOUT` above: one logic-only pass per
+// overdue redraw request, re-armed only when the app requests another
+// repaint. The watchdog stays on top of it: once a window is starved it keeps
+// ticking `App::logic` every `STARVED_WINDOW_TICK_INTERVAL` even if the app
+// stops requesting repaints. In the starved state only the watchdog drives
+// logic-only ticks; no upstream redraw deadline is re-armed there.
 // ---------------------------------------------------------------------------
 
 /// How long a `request_redraw()` may go undelivered before we consider the
@@ -107,6 +123,10 @@ fn with_event_loop<R>(
 /// some events, but otherwise forwards events to the [`WinitApp`].
 struct WinitAppWrapper<T: WinitApp> {
     windows_next_repaint_times: HashMap<WindowId, Instant>,
+
+    /// Windows we asked to redraw, and when to give up waiting for their `RedrawRequested`.
+    windows_redraw_deadlines: HashMap<WindowId, Instant>,
+
     /// TyphooN-Terminal local patch: per window, when the oldest still-undelivered
     /// `request_redraw()` was issued. Entry removed once `RedrawRequested` is
     /// actually delivered. Feeds the redraw-starvation watchdog.
@@ -115,6 +135,7 @@ struct WinitAppWrapper<T: WinitApp> {
     /// enforcing `STARVED_WINDOW_TICK_INTERVAL` at tick time (robust even if
     /// repaint deadlines get pulled earlier by app repaint requests).
     windows_last_background_tick: HashMap<WindowId, Instant>,
+
     winit_app: T,
     return_result: Result<(), crate::Error>,
     run_and_return: bool,
@@ -124,6 +145,7 @@ impl<T: WinitApp> WinitAppWrapper<T> {
     fn new(winit_app: T, run_and_return: bool) -> Self {
         Self {
             windows_next_repaint_times: HashMap::default(),
+            windows_redraw_deadlines: HashMap::default(),
             windows_undelivered_redraw_since: HashMap::default(),
             windows_last_background_tick: HashMap::default(),
             winit_app,
@@ -154,7 +176,7 @@ impl<T: WinitApp> WinitAppWrapper<T> {
             // Fix flickering on Windows, see https://github.com/emilk/egui/pull/2280
             event_result = self
                 .winit_app
-                .run_ui_and_paint(event_loop, window_id, false);
+                .run_ui_and_paint(event_loop, window_id, PassMode::Full);
         }
 
         let combined_result = event_result.map(|event_result| match event_result {
@@ -285,6 +307,9 @@ impl<T: WinitApp> WinitAppWrapper<T> {
                         // busy-loops a whole CPU core.
                         // See https://github.com/emilk/egui/issues/8326.
                         window.request_redraw();
+                        self.windows_redraw_deadlines
+                            .entry(*window_id)
+                            .or_insert(now + MISSED_REDRAW_TIMEOUT);
                         // TyphooN-Terminal local patch: instead of dropping the
                         // entry, re-arm a checkup so starvation is detected even
                         // when no further repaint requests arrive. Harmless when
@@ -305,9 +330,9 @@ impl<T: WinitApp> WinitAppWrapper<T> {
         // RedrawRequested events on Windows. This ensures that viewport
         // commands like Visible(true) are still processed.
         for window_id in &invisible_window_ids {
-            let event_result = self
-                .winit_app
-                .run_ui_and_paint(event_loop, *window_id, false);
+            let event_result =
+                self.winit_app
+                    .run_ui_and_paint(event_loop, *window_id, PassMode::Full);
             self.handle_event_result(event_loop, event_result);
         }
 
@@ -316,9 +341,9 @@ impl<T: WinitApp> WinitAppWrapper<T> {
         for window_id in &starved_window_ids {
             self.windows_last_background_tick
                 .insert(*window_id, Instant::now());
-            let event_result = self
-                .winit_app
-                .run_ui_and_paint(event_loop, *window_id, true);
+            let event_result =
+                self.winit_app
+                    .run_ui_and_paint(event_loop, *window_id, PassMode::LogicOnly);
             self.handle_event_result(event_loop, event_result);
         }
 
@@ -335,12 +360,37 @@ impl<T: WinitApp> WinitAppWrapper<T> {
             }
         }
 
+        // Keep the app logic running for windows whose `RedrawRequested` is overdue,
+        // e.g. because the compositor withholds frame callbacks from a hidden window.
+        let overdue_window_ids: Vec<WindowId> = self
+            .windows_redraw_deadlines
+            .iter()
+            .filter(|(_, deadline)| **deadline <= now)
+            .map(|(window_id, _)| *window_id)
+            .collect();
+        for window_id in overdue_window_ids {
+            // `handle_event_result` re-enters `check_redraw_requests`, which may already
+            // have handled this window, so only run it if the deadline is still there:
+            if self.windows_redraw_deadlines.remove(&window_id).is_some() {
+                log::trace!("RedrawRequested is overdue for {window_id:?}: running logic only");
+                let event_result =
+                    self.winit_app
+                        .run_ui_and_paint(event_loop, window_id, PassMode::LogicOnly);
+                self.handle_event_result(event_loop, event_result);
+            }
+        }
+
         // Always set an explicit, sleeping control flow. Previously we only set
         // `WaitUntil` when a repaint was already scheduled, which meant that a
         // `ControlFlow::Poll` set earlier was never undone once the last timed
         // repaint had been consumed, leaving the loop spinning.
         // See https://github.com/emilk/egui/issues/8326.
-        let next_repaint_time = self.windows_next_repaint_times.values().min().copied();
+        let next_repaint_time = core::iter::chain(
+            self.windows_next_repaint_times.values(),
+            self.windows_redraw_deadlines.values(),
+        )
+        .min()
+        .copied();
         event_loop.set_control_flow(match next_repaint_time {
             Some(next_repaint_time) => ControlFlow::WaitUntil(next_repaint_time),
             None => ControlFlow::Wait,
@@ -465,13 +515,14 @@ impl<T: WinitApp> ApplicationHandler<UserEvent> for WinitAppWrapper<T> {
         event_loop_context::with_event_loop_context(event_loop, move || {
             let event_result = match event {
                 winit::event::WindowEvent::RedrawRequested => {
+                    self.windows_redraw_deadlines.remove(&window_id);
                     // TyphooN-Terminal local patch: an actually-delivered redraw
                     // proves the compositor is serving this window again — clear
                     // the starvation watchdog state.
                     self.windows_undelivered_redraw_since.remove(&window_id);
                     self.windows_last_background_tick.remove(&window_id);
                     self.winit_app
-                        .run_ui_and_paint(event_loop, window_id, false)
+                        .run_ui_and_paint(event_loop, window_id, PassMode::Full)
                 }
                 _ => self.winit_app.window_event(event_loop, window_id, event),
             };

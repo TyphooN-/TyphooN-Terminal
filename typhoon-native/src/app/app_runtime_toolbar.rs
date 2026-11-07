@@ -604,7 +604,7 @@ impl TyphooNApp {
             let ac_bg = egui::Color32::from_rgb(20, 22, 35);
             let ac_sel = egui::Color32::from_rgb(30, 40, 65);
 
-            egui::Area::new(egui::Id::new("symbol_autocomplete"))
+            egui::Area::new(egui::Id::unique("symbol_autocomplete"))
                 .fixed_pos(egui::pos2(80.0, 45.0)) // below symbol input
                 .order(egui::Order::Foreground)
                 .show(ctx, |ui| {

@@ -639,7 +639,7 @@ impl TyphooNApp {
                 let cell_scale_resp = ui
                     .interact(
                         cell_price_axis_rect,
-                        ui.id().with(("mtf_cell_price_axis", vi)),
+                        ui.scope_id().with(("mtf_cell_price_axis", vi)),
                         egui::Sense::click_and_drag(),
                     )
                     .on_hover_cursor(egui::CursorIcon::ResizeVertical);
@@ -667,7 +667,7 @@ impl TyphooNApp {
                 let cell_body_resp = ui
                     .interact(
                         cell_chart_body_rect,
-                        ui.id().with(("mtf_cell_chart_body", vi)),
+                        ui.scope_id().with(("mtf_cell_chart_body", vi)),
                         egui::Sense::click_and_drag(),
                     )
                     .on_hover_cursor(egui::CursorIcon::Grab);
@@ -878,7 +878,7 @@ impl TyphooNApp {
             let price_axis_resp = ui
                 .interact(
                     price_axis_rect,
-                    ui.id().with(("single_chart_price_axis", self.active_tab)),
+                    ui.scope_id().with(("single_chart_price_axis", self.active_tab)),
                     egui::Sense::click_and_drag(),
                 )
                 .on_hover_cursor(egui::CursorIcon::ResizeVertical);
@@ -886,7 +886,7 @@ impl TyphooNApp {
             // Body drag (separate rect) = horizontal time pan + vertical price position pan (free-look).
             let resp = ui.interact(
                 chart_body_interact_rect,
-                ui.id().with(("single_chart_body_drag", self.active_tab)),
+                ui.scope_id().with(("single_chart_body_drag", self.active_tab)),
                 egui::Sense::click_and_drag(),
             );
             if resp.double_clicked()

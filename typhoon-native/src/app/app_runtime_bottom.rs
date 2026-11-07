@@ -297,7 +297,7 @@ impl TyphooNApp {
         if !self.toasts.is_empty() {
             let mut y_offset = 40.0_f32;
             for (i, toast) in self.toasts.iter_mut().enumerate() {
-                let toast_id = egui::Id::new("toast").with(i);
+                let toast_id = egui::Id::unique("toast").with(i);
                 egui::Area::new(toast_id)
                     .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-10.0, y_offset))
                     .order(egui::Order::Foreground)

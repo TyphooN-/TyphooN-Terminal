@@ -4031,6 +4031,8 @@ pub struct TyphooNApp {
 
     /// Screenshot requested via SCREENSHOT command (triggers ViewportCommand::Screenshot next frame).
     pub(crate) screenshot_requested: bool,
+    /// One bounded, app-owned screenshot callback handoff; consumed on the render thread.
+    pub(crate) screenshot_capture: screenshot_capture::ScreenshotCapture,
     /// Path to the last saved screenshot (for sharing to Matrix chat).
     pub(crate) last_screenshot_path: Option<std::path::PathBuf>,
 

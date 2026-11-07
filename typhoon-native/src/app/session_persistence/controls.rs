@@ -188,7 +188,7 @@ impl TyphooNApp {
         if dragged == section {
             ui.output_mut(|o| o.cursor_icon = egui::CursorIcon::Grabbing);
             if let Some(pos) = ui.input(|i| i.pointer.interact_pos()) {
-                egui::Area::new(egui::Id::new("right_panel_section_drag_preview"))
+                egui::Area::new(egui::Id::unique("right_panel_section_drag_preview"))
                     .order(egui::Order::Foreground)
                     .fixed_pos(pos + egui::vec2(14.0, 10.0))
                     .interactable(false)

@@ -1,6 +1,6 @@
 # eframe: the [`egui`](https://github.com/emilk/egui) framework
 
-> **TyphooN-Terminal local patch** (vendored copy of eframe 0.36.2, wired via
+> **TyphooN-Terminal local patch** (vendored copy of eframe 0.37.0, wired via
 > `[patch.crates-io]` in the workspace `Cargo.toml`):
 >
 > **Redraw-starvation watchdog** — Wayland compositors withhold frame
@@ -11,11 +11,21 @@
 > pump until the window is refocused. The patch tracks `request_redraw()`
 > calls that go undelivered for ≥1s (`REDRAW_STARVATION_THRESHOLD` in
 > `src/native/run.rs`) and, while starved, drives throttled (≥250ms)
-> background ticks: `run_ui_and_paint(.., background_tick = true)` runs
+> background ticks: `run_ui_and_paint(.., PassMode::LogicOnly)` runs
 > `App::logic` but treats the viewport as invisible, so `App::ui`, painting
 > and presentation are all skipped (an occluded Wayland swapchain present
 > could otherwise block the event loop). The first genuinely delivered
 > `RedrawRequested` clears the state and normal rendering resumes.
+>
+> eframe 0.37.0 added its own `MISSED_REDRAW_TIMEOUT` (250ms) path for the
+> same Wayland symptom (emilk/egui#5136), including the `PassMode` parameter.
+> Upstream runs one logic-only pass per overdue redraw request and re-arms
+> only when the app requests another repaint; the watchdog is kept on top so
+> a starved window keeps ticking even when the app stops requesting repaints.
+> The former local `background_tick: bool` parameter is expressed as
+> upstream's `PassMode::LogicOnly`, and the logic-only `show_ui` gate is now
+> upstream code. Both mechanisms coexist; in the starved state only the
+> watchdog drives logic-only ticks.
 >
 > Files touched: `src/native/run.rs`, `src/native/winit_integration.rs`,
 > `src/native/wgpu_integration.rs`, `src/native/glow_integration.rs` — all

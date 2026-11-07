@@ -107,6 +107,7 @@ mod remote_image_loader;
 #[cfg(test)]
 mod remote_image_loader_tests;
 mod research_sort_indices;
+mod screenshot_capture;
 mod session_persistence;
 mod settings;
 mod ssr_scan;
@@ -3077,6 +3078,7 @@ impl TyphooNApp {
             pump_dispatch_ms: 0.0,
             bg_snapshot_last_applied: std::time::Instant::now(),
             screenshot_requested: false,
+            screenshot_capture: screenshot_capture::ScreenshotCapture::default(),
             last_screenshot_path: None,
             screenshots_list: Vec::new(),
             screenshots_sort_col: 2,

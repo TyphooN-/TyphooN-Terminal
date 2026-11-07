@@ -990,3 +990,145 @@ Exact commands, exits, logs, source hashes, and pinned auditor versions are
 retained in the local verification evidence. This records uncommitted working-tree
 verification, not remote CI or deployment. No commit, push, release, broker
 session, credential change or live trade is authorized.
+
+## 2026-11-06 upstream refresh and egui 0.37 compatibility
+
+**Status:** Final local verification and independent source acceptance complete.
+
+### Inventory and selected versions
+
+Recheck all eight Cargo manifests (root, six workspace members and vendored
+eframe), including normal, development, build, target-specific and disabled
+optional declarations. The complete
+[2026-11-06 inventory](../dependency-inventory-2026-11-06.csv) covers **509
+upstream names**, including baseline-only and manifest-only names, with fresh
+primary sparse-index URLs/timestamps and zero lookup errors or missing rows.
+The CSV retains the actual active parent requirement, dependency kind, target
+and rename where applicable for every older selected version. Historical
+inventories and their verification records remain unchanged.
+
+| Dependency | Baseline | Selected |
+|---|---|---|
+| eframe / egui / egui_extras | 0.36.2 | 0.37.0 |
+| egui_plot | 0.37.0 | 0.38.0 |
+| egui_commonmark | 0.25.0 | 0.26.0 |
+| rusqlite | 0.40.2 | 0.41.1 |
+| scraper | 0.27.0 | 0.29.0 |
+| tokio | 1.53.1 | 1.54.1 |
+| wasm-encoder | 0.261.0 | 0.263.0 |
+| zstd | 0.14.0 | 0.14.3 |
+| wgpu | 30.0.1 | 30.0.1 (remains paired with egui-wgpu) |
+
+Keep direct feature minimization. Eframe 0.37 makes clipboard support optional;
+explicitly enable `clipboard` to preserve native copy/paste, alongside the
+existing browser `links`, Wayland/X11 and minimal wgpu backend selection.
+Do not enable system-font discovery, experimental features or remote/local
+image loaders merely as a side effect of the migration.
+
+The final targeted patch pass updates `cc` to 1.11.1, `flate2` to 1.1.11,
+`toml_edit` to 0.25.19+spec-1.1.0 and `toml_datetime` to
+1.1.3+spec-1.1.0 without adding another Windows binding generation.
+
+### Preserve native rendering and screenshot behavior
+
+Re-vendor the pristine eframe 0.37.0 archive. SHA-256
+`9c5642501a65ca657d05f00c643a5c14ff2346cb3818032bfe23d58e1f8e5f84`
+matches its primary registry checksum. The only source differences from that
+archive remain the four documented native watchdog files. Upstream now supplies
+`PassMode::LogicOnly` and a one-shot 250ms missed-redraw timeout. Preserve its
+fixes while retaining the local recurring watchdog (1s starvation threshold,
+250ms minimum background tick interval) and the full-pass-only paint/present
+gates; see `vendor/eframe/README.md`. These are source-derived invariants, not
+a claim that live Wayland workspace switching was exercised.
+
+Egui 0.37 replaces `Event::Screenshot`/`UserData` with a one-shot callback.
+Use an app-owned, capacity-one safe channel, refuse to replace an in-flight
+capture, and drain before rearming. Successful delivery requests a repaint of
+the requesting viewport; disconnected callbacks release the slot for retry.
+Keep a pending user request coalesced in the existing Boolean. Pixel conversion
+and lossless WebP encoding remain off the render thread. Regression coverage
+exercises real viewport screenshot commands, exact pixel/dimension preservation,
+empty/take-once behavior, retry, idle-UI wakeup, app isolation and callback-after-
+app-drop safety. This does not claim a live desktop screenshot/save test.
+
+Replace deprecated `Ui::id` and `Id::new` calls with their equivalent
+`Ui::scope_id` and `Id::unique` APIs, preserving widget salts and identity. Do
+not globally hide compiler diagnostics to make the regular build warning-free.
+
+### Duplicates and owner constraints
+
+| Whole-lockfile metric, including target support | Before | After |
+|---|---:|---:|
+| Packages | 534 | 550 |
+| Unique names | 497 | 511 |
+| True duplicate families | 35 | 36 |
+| Extra versions | 37 | 39 |
+
+The clipboard stack now reaches `arboard -> wl-clipboard-rs -> tree_magic_mini
+-> petgraph 0.8.3`. Current stable petgraph requires `hashbrown ^0.15.0`, which
+requires `foldhash ^0.1.2`; these cannot unify with hashbrown 0.17/foldhash 0.2
+without changing the owning upstream requirement. Exact offline precise probes
+for both newer lines fail with exit 101 and identify those requirements. Keep
+copy/paste and the current owners rather than downgrade them or introduce a
+fork for a cosmetic count. The new hashbrown line adds one extra version to an
+already-duplicated family; foldhash adds one duplicate family and extra version.
+
+`deny.toml` continues to deny duplicates by default, with only exact exceptions
+for `hashbrown@0.15.5` and `foldhash@0.1.5`, and refreshes the retained objc2
+0.5 exception to 0.5.3. All 36 exact skips identify present versions. Their
+removal trigger is a petgraph migration, not a local type override. Preserve
+`windows-sys 0.52/0.61` rather than accept the blanket resolver's avoidable
+0.59 addition. Secret Service's exact `generic-array =0.14.7` hold remains;
+a precise 0.14.9 probe again fails with exit 101. Other retained-owner
+requirements are fully enumerated in the dated CSV.
+
+### Verification boundary
+
+The serial verification battery completed with actual producer exits retained
+in private command receipts. Audit commands below use the pinned auditor
+executables; their versions and absolute paths are recorded with those receipts.
+
+| Verification | Result |
+|---|---|
+| `cargo check -j 44 --workspace --all-targets --locked` | Exit 0; no compiler warnings |
+| `cargo build -j 44 --workspace --locked` | Exit 0; no compiler warnings |
+| `cargo clippy -j 44 --workspace --all-targets --locked` | Exit 0; 3,688 emitted advisory-warning lines, not a warning-free lint claim |
+| `cargo test -j 44 --workspace --locked` | Exit 0; 3,292 passed, 0 failed, 8 ignored |
+| `cargo test -j 44 -p typhoon-native readback_tests --locked -- --ignored` | Exit 0; both Vulkan copy/remap/failure tests passed |
+| `cargo test -j 44 -p typhoon-transpiler --locked` | Exit 0; 235 passed |
+| `cargo test -j 44 -p typhoon-engine cordim --locked` | Exit 0; 2 passed |
+| Exact toolbar status-row layout regression | Exit 0; all three tested widths passed |
+| `cargo build -j 44 -p typhoon-native --profile release-max --locked` | Exit 0; full-LTO artifact built without compiler warnings |
+| `cargo-audit audit --deny warnings` | Exit 0; no vulnerabilities or audit warnings, no advisory ignores |
+| `cargo-deny --locked check advisories` | Exit 0 |
+| `cargo-deny --locked check bans` | Exit 0 |
+| Evidence-only duplicate-policy negative control | Expected exit 2 with the actual AES duplicate diagnostic after removing only its exact exception |
+| Tracked and added-file whitespace checks | Exit 0 using a private alternate index; real staging preserved |
+
+The six new screenshot regression cases are included in the workspace total,
+not additional tests. Of the eight default-suite ignores, the two GPU tests
+were executed explicitly above; the two Kraken network and four OS-keyring
+tests remain unexecuted. Live Wayland workspace/refocus/device-loss behavior,
+actual desktop screenshot/save, non-Linux runtime behavior, and remote CI were
+not exercised. No broker session, credential mutation, trade, release or remote
+publication was performed.
+
+The final test and release receipts bind the unchanged production candidate;
+the subsequent ADR-only closeout (EOF cleanup and verification table) does not
+change compiled inputs. Relative to the frozen review snapshot before this
+documentation closeout, older audit/build/Clippy receipts differ only in the
+EOF and the explanatory flate2-version comment in `deny.toml`; reconstruction
+of the original full Git-diff fingerprints in a separate evidence copy
+verifies this distinction.
+Historical failed or interrupted attempts remain separate from these passes.
+Independent GPT-6.1-Sol review, explicitly pinned at Max effort in an enforced
+read-only sandbox, returned **PASS with no findings** for all 38 assigned source,
+manifest, lockfile, policy and inventory paths. The reviewer verified all 995
+frozen source identities and examined the critical implementation bodies; the
+ADR remained parent-owned documentation outside that source verdict. Parent
+validation confirmed the exact source/manifest identities, a terminal successful
+reviewer exit, and the receipt-fingerprint reconciliation above. The review's
+remaining documentation/provenance closeout obligations are now fulfilled.
+This is source acceptance plus parent-executed proof, not independently executed
+runtime or live-desktop acceptance. This section records local verification;
+commit and publication state are tracked separately in Git history.
