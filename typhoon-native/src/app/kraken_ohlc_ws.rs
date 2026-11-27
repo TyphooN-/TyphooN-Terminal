@@ -15,6 +15,7 @@
 
 use std::collections::BTreeSet;
 use std::time::Duration;
+use typhoon_engine::core::datetime::TimestampExt;
 
 #[cfg(test)]
 use typhoon_broker_runtime::kraken_ohlc_pipeline::{
@@ -152,7 +153,7 @@ impl TyphooNApp {
         // snapshots from 1Min through 1Week for supported tokenized symbols; the
         // per-pair empty-streak backoff below still bounds genuinely unavailable
         // symbol/interval combinations without suppressing an entire timeframe.
-        let now_ms = chrono::Utc::now().timestamp_millis();
+        let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
         let Some((interval_min, pairs)) = select_kraken_ws_snapshot_sweep_batch_high_first(
             &catalog,
             &intervals_min,

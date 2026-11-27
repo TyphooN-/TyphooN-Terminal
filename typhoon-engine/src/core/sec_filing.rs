@@ -118,7 +118,7 @@ pub async fn scrape_filings_for_ticker(
     {
         let db = db_path.to_path_buf();
         let t = ticker.to_uppercase();
-        let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+        let today = ::time::OffsetDateTime::now_utc().date().to_string();
         if tokio::task::spawn_blocking(move || -> Result<bool, String> {
             let conn = open_conn(&db)?;
             ticker_scraped_on(&conn, &t, &today)
@@ -221,7 +221,7 @@ pub async fn scrape_filings_for_ticker(
     let pending_clone = pending.clone();
     let new_filings: Vec<PendingFiling> = tokio::task::spawn_blocking(move || {
         let mut conn = open_conn(&db)?;
-        let now = chrono::Utc::now().timestamp();
+        let now = ::time::OffsetDateTime::now_utc().unix_timestamp();
         let yesterday = now - 86400;
 
         // Preload existing accession numbers for this batch (scoped to the tickers we're
@@ -376,7 +376,7 @@ pub async fn scrape_filings_for_ticker(
         let cik_str = cik.to_string();
         tokio::task::spawn_blocking(move || {
             let conn = open_conn(&db)?;
-            let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+            let today = ::time::OffsetDateTime::now_utc().date().to_string();
             let total_count: i64 = conn.query_row(
                 "SELECT COUNT(*) FROM sec_filings WHERE ticker = ?1",
                 params![t],
@@ -385,7 +385,7 @@ pub async fn scrape_filings_for_ticker(
             conn.execute(
                 "INSERT OR REPLACE INTO sec_scrape_index (ticker, last_scrape_date, filing_count, cik, updated_at)
                  VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![t, today, total_count, cik_str, chrono::Utc::now().timestamp()],
+                params![t, today, total_count, cik_str, ::time::OffsetDateTime::now_utc().unix_timestamp()],
             ).map_err(|e| format!("Update scrape index failed: {e}"))?;
             Ok::<_, String>(())
         }).await.map_err(|e| format!("spawn_blocking: {e}"))??;
@@ -402,7 +402,7 @@ pub async fn scrape_all_portfolio_symbols(
     db_path: PathBuf,
     scoped_symbols: Option<Vec<String>>,
 ) -> Result<ScrapeStats, String> {
-    let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+    let today = ::time::OffsetDateTime::now_utc().date().to_string();
 
     // Step 1: collect caller-provided scope symbols, or fall back to the legacy
     // self-discovery path for non-UI callers/tests. UI-triggered scrapes must pass

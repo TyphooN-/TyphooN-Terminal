@@ -18,7 +18,7 @@ pub(super) fn handle_valuation_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let mut divs: Vec<research::DividendRecord> = Vec::new();
                 if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                     if let Ok(conn) = cache.connection() {
@@ -50,7 +50,7 @@ pub(super) fn handle_valuation_compute(
                 let self_fund: Fundamentals = serde_json::from_str(&self_json).unwrap_or_default();
                 let peers: Vec<Fundamentals> =
                     serde_json::from_str(&peers_json).unwrap_or_default();
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let collect = |g: fn(&Fundamentals) -> Option<f64>| -> Vec<f64> {
                     peers.iter().filter_map(g).collect()
                 };
@@ -116,7 +116,7 @@ pub(super) fn handle_valuation_compute(
                     .unwrap_or_default();
                 match research::fetch_openfigi_identifiers(&client, &symbol).await {
                     Ok(ids) => {
-                        let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                        let today = ::time::OffsetDateTime::now_utc().date().to_string();
                         let snap = research::FigiSnapshot {
                             symbol: symbol.to_uppercase(),
                             as_of: today,
@@ -139,7 +139,7 @@ pub(super) fn handle_valuation_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let mut bars: Vec<research::HistoricalPriceRow> = Vec::new();
                 if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                     if let Ok(conn) = cache.connection() {
@@ -172,7 +172,7 @@ pub(super) fn handle_valuation_compute(
             use typhoon_engine::core::research;
             let msg_tx = broker_msg_tx_clone.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let snap = research::compute_dcf_snapshot(
                     &symbol,
                     &today,
@@ -202,7 +202,7 @@ pub(super) fn handle_valuation_compute(
             use typhoon_engine::core::research;
             let msg_tx = broker_msg_tx_clone.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let ddm: Option<research::DdmSnapshot> = serde_json::from_str(&ddm_json).ok();
                 let dcf: Option<research::DcfSnapshot> = serde_json::from_str(&dcf_json).ok();
                 let peer_pe: Option<(f64, f64)> =

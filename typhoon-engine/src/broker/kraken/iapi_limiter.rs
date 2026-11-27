@@ -310,7 +310,7 @@ impl IapiLimiter {
             .persistence_path
             .as_ref()
             .and_then(|p| load_persisted(p));
-        let now_unix = chrono::Utc::now().timestamp();
+        let now_unix = ::time::OffsetDateTime::now_utc().unix_timestamp();
         let (cooldown_until, escalation, restored_rate, restored_converged, persisted_ceiling) =
             match &persisted {
                 Some(state) if state.cooldown_until_unix > now_unix => {
@@ -486,7 +486,7 @@ impl IapiLimiter {
     /// to call from any thread without awaiting.
     pub fn remaining_backoff_secs(&self) -> Option<i64> {
         let until = self.cooldown_until_unix.load(Ordering::Relaxed);
-        let now = chrono::Utc::now().timestamp();
+        let now = ::time::OffsetDateTime::now_utc().unix_timestamp();
         if until > now { Some(until - now) } else { None }
     }
 
@@ -615,7 +615,7 @@ impl IapiLimiter {
             self.config.default_backoff_secs
         };
         let now = Instant::now();
-        let now_unix = chrono::Utc::now().timestamp();
+        let now_unix = ::time::OffsetDateTime::now_utc().unix_timestamp();
         let (chosen_secs, consecutive) = {
             let mut esc = self.escalation.lock().expect("escalation mutex poisoned");
             // Coalesce concurrent 429s from a single overshoot. The token bucket
@@ -795,7 +795,7 @@ impl IapiLimiter {
         let escalation = self.escalation.lock().expect("escalation mutex poisoned");
         let last_arm_unix = match escalation.last_arm {
             Some(t) => {
-                chrono::Utc::now().timestamp()
+                ::time::OffsetDateTime::now_utc().unix_timestamp()
                     - Instant::now().saturating_duration_since(t).as_secs() as i64
             }
             None => 0,

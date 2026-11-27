@@ -33,7 +33,7 @@ impl TyphooNApp {
         if !self.alpaca_enabled {
             return;
         }
-        self.positions_last_update_ts = chrono::Utc::now().timestamp();
+        self.positions_last_update_ts = ::time::OffsetDateTime::now_utc().unix_timestamp();
         if let Ok(json) = serde_json::to_string(&pos) {
             self.put_kv_dedup("broker:positions", &json);
         }
@@ -51,7 +51,7 @@ impl TyphooNApp {
         if !self.alpaca_enabled {
             return;
         }
-        self.positions_last_update_ts = chrono::Utc::now().timestamp();
+        self.positions_last_update_ts = ::time::OffsetDateTime::now_utc().unix_timestamp();
         let mut positions_map = std::collections::HashMap::with_capacity(accounts.len());
         let mut primary_account: Option<&AccountPositions> = None;
         for account in &accounts {
@@ -152,7 +152,7 @@ impl TyphooNApp {
         if !self.alpaca_enabled {
             return;
         }
-        self.orders_last_update_ts = chrono::Utc::now().timestamp();
+        self.orders_last_update_ts = ::time::OffsetDateTime::now_utc().unix_timestamp();
         if let Ok(json) = serde_json::to_string(&orders) {
             self.put_kv_dedup("broker:orders", &json);
         }
@@ -168,7 +168,7 @@ impl TyphooNApp {
         if !self.alpaca_enabled {
             return;
         }
-        self.orders_last_update_ts = chrono::Utc::now().timestamp();
+        self.orders_last_update_ts = ::time::OffsetDateTime::now_utc().unix_timestamp();
         let mut orders_map = std::collections::HashMap::with_capacity(accounts.len());
         let mut primary_account: Option<&AccountOrders> = None;
         for account in &accounts {

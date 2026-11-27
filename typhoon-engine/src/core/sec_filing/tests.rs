@@ -8,7 +8,7 @@ fn setup_test_db() -> Connection {
 }
 
 fn insert_filing(conn: &Connection, ticker: &str, form_type: &str, accession: &str, date: &str) {
-    let now = chrono::Utc::now().timestamp();
+    let now = ::time::OffsetDateTime::now_utc().unix_timestamp();
     conn.execute(
             "INSERT INTO sec_filings (ticker, form_type, accession_number, filing_date, url, company_name, importance_score, category, summary, insider_flag, created_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
@@ -29,7 +29,7 @@ fn insert_insider_trade(
     shares: f64,
     price: f64,
 ) {
-    let now = chrono::Utc::now().timestamp();
+    let now = ::time::OffsetDateTime::now_utc().unix_timestamp();
     conn.execute(
             "INSERT INTO sec_insider_trades (ticker, accession_number, insider_name, insider_title, transaction_date, transaction_type, shares, price, aggregate_value, is_officer, is_director, created_at)
              VALUES (?1, ?2, ?3, 'CEO', ?4, ?5, ?6, ?7, ?8, TRUE, FALSE, ?9)",
@@ -44,7 +44,7 @@ fn insert_alert(
     message: &str,
     dismissed: bool,
 ) -> i64 {
-    let now = chrono::Utc::now().timestamp();
+    let now = ::time::OffsetDateTime::now_utc().unix_timestamp();
     conn.execute(
             "INSERT INTO sec_filing_alerts (ticker, alert_type, message, filing_accession, importance, created_at, dismissed, dismissed_reason)
              VALUES (?1, ?2, ?3, 'acc-001', 50, ?4, ?5, '')",
@@ -442,7 +442,7 @@ fn get_unfetched_filings_stops_after_attempt_cap() {
     let conn = setup_test_db();
     insert_filing(&conn, "AAPL", "10-Q", "acc-ok", "2024-06-01");
     insert_filing(&conn, "MSFT", "10-Q", "acc-capped", "2024-06-02");
-    let old_attempt = chrono::Utc::now().timestamp() - 7 * 60 * 60;
+    let old_attempt = ::time::OffsetDateTime::now_utc().unix_timestamp() - 7 * 60 * 60;
     conn.execute(
         "UPDATE sec_filings
              SET content_fetch_attempts = 3,
@@ -496,7 +496,7 @@ fn store_filing_content_clears_retry_state() {
 #[test]
 fn get_insider_trades_recent() {
     let conn = setup_test_db();
-    let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+    let today = ::time::OffsetDateTime::now_utc().date().to_string();
     insert_insider_trade(
         &conn, "AAPL", "acc-001", "Tim Cook", "S", &today, 10000.0, 195.0,
     );
@@ -519,7 +519,7 @@ fn get_insider_trades_recent() {
 #[test]
 fn get_insider_trades_all_tickers() {
     let conn = setup_test_db();
-    let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+    let today = ::time::OffsetDateTime::now_utc().date().to_string();
     insert_insider_trade(
         &conn, "AAPL", "acc-001", "Tim Cook", "S", &today, 10000.0, 195.0,
     );
@@ -542,8 +542,8 @@ fn get_insider_trades_all_tickers() {
 fn get_insider_trades_old_excluded() {
     let conn = setup_test_db();
     // Insert a trade from 60 days ago
-    let old_date = (chrono::Utc::now() - chrono::Duration::days(60))
-        .format("%Y-%m-%d")
+    let old_date = (::time::OffsetDateTime::now_utc() - ::time::SignedDuration::days(60))
+        .date()
         .to_string();
     insert_insider_trade(
         &conn, "AAPL", "acc-001", "Tim Cook", "S", &old_date, 10000.0, 195.0,

@@ -3,6 +3,7 @@ pub mod ai_sessions;
 pub mod backtest;
 pub mod cache;
 pub mod data_source;
+pub mod datetime;
 pub mod econ_calendar;
 pub mod fallback_bars;
 pub mod fred;

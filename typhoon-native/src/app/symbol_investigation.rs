@@ -1,4 +1,5 @@
 use super::*;
+use typhoon_engine::core::datetime::TimestampExt;
 
 impl TyphooNApp {
     pub(super) fn investigate_symbols(&self, syms: &[String], user_question: &str) -> String {
@@ -9,7 +10,7 @@ impl TyphooNApp {
             p,
             "Scope: {} | Generated: {}",
             self.broker_scope_label(),
-            chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ")
+            ::time::OffsetDateTime::now_utc().to_rfc3339_seconds_z()
         );
         let _ = writeln!(p, "Symbols: {}", syms.join(", "));
         let _ = writeln!(p);

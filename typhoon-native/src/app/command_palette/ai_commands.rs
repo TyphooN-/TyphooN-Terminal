@@ -235,7 +235,7 @@ impl TyphooNApp {
                     self.ai_sessions_index =
                         typhoon_engine::core::ai_sessions::read_index(cache).unwrap_or_default();
                 }
-                self.ai_sessions_last_refresh = chrono::Utc::now().timestamp();
+                self.ai_sessions_last_refresh = ::time::OffsetDateTime::now_utc().unix_timestamp();
             }
             "SCREENSHOTS" | "GALLERY" => {
                 self.show_screenshots_gallery = true;
@@ -251,7 +251,7 @@ impl TyphooNApp {
                         typhoon_engine::core::ai_response_cache::recent_entries(cache, 50)
                             .unwrap_or_default();
                 }
-                self.ai_cache_last_refresh = chrono::Utc::now().timestamp();
+                self.ai_cache_last_refresh = ::time::OffsetDateTime::now_utc().unix_timestamp();
             }
             // Investigation variants — open the window AND pre-load a research packet for the given symbols.
             cmd if cmd.starts_with("ASKAI ")
@@ -681,7 +681,11 @@ impl TyphooNApp {
                 let default_name = format!(
                     "{}_research_packet_{}.md",
                     Self::packet_export_stem(&syms),
-                    chrono::Utc::now().format("%Y%m%d-%H%M%S")
+                    ::time::OffsetDateTime::now_utc()
+                        .format(::time::macros::format_description!(
+                            "[year][month][day]-[hour][minute][second]"
+                        ))
+                        .unwrap_or_default()
                 );
                 if let Some(path) = rfd::FileDialog::new()
                     .add_filter("Markdown", &["md"])

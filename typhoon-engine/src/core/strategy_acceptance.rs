@@ -34,6 +34,7 @@
 //! the only tuning knob that could have quietly decided the outcome.
 
 use crate::broker::alpaca::Bar;
+use crate::core::datetime::date_from_ymd;
 use crate::core::strategy_builder::GeneralStrategyBuilder;
 use crate::core::strategy_cross_check::{
     CrossCheckDatasetCase, CrossCheckKind, CrossCheckStudyArtifact, CrossCheckStudySpec,
@@ -386,11 +387,13 @@ fn bars_from_closes(closes: &[f64], rng: &mut SplitMix64) -> Vec<Bar> {
 /// keeps the calendar the run's real timeline. The corpus stays inside 2026, so the coarsest
 /// calendar granularity that resolves more than one period is the month.
 fn daily_timestamp(index: usize) -> String {
-    let date = chrono::NaiveDate::from_ymd_opt(2026, 1, 1)
+    let date = date_from_ymd(2026, 1, 1)
         .expect("2026-01-01 is a valid date")
-        .checked_add_signed(chrono::Duration::days(FIRST_DAY_ORDINAL + index as i64))
+        .checked_add(::time::SignedDuration::days(
+            FIRST_DAY_ORDINAL + index as i64,
+        ))
         .expect("the corpus calendar stays inside the representable range");
-    format!("{}T00:00:00Z", date.format("%Y-%m-%d"))
+    format!("{date}T00:00:00Z")
 }
 
 /// The one strategy family both corpora search: a scale-free RSI mean-reversion rule whose entry

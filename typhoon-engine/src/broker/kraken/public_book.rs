@@ -8,6 +8,7 @@
 //! remove the level. Output JSON uses TyphooN's normalised `{price, size}`
 //! representation so the rest of the app doesn't have to know the raw shape.
 
+use crate::core::datetime::TimestampExt;
 use futures_util::SinkExt;
 use tokio_tungstenite::{connect_async, tungstenite::protocol::Message};
 
@@ -137,7 +138,7 @@ pub(super) fn kraken_public_book_snapshot_json(
         "transport": prov.transport_wire(),
         "symbol": display_symbol,
         "ws_pair": ws_pair,
-        "timestamp": chrono::Utc::now().to_rfc3339(),
+        "timestamp": ::time::OffsetDateTime::now_utc().to_rfc3339(),
         "bids": side_json(bids),
         "asks": side_json(asks),
     })
@@ -156,7 +157,7 @@ pub(super) fn kraken_public_book_status_message(
         "symbol": display_symbol,
         "ws_pair": ws_pair,
         "status": status,
-        "timestamp": chrono::Utc::now().to_rfc3339(),
+        "timestamp": ::time::OffsetDateTime::now_utc().to_rfc3339(),
         "bids": [],
         "asks": [],
     })
@@ -176,7 +177,7 @@ pub(super) fn kraken_public_book_error_message(
         "ws_pair": ws_pair,
         "status": "error",
         "error": error,
-        "timestamp": chrono::Utc::now().to_rfc3339(),
+        "timestamp": ::time::OffsetDateTime::now_utc().to_rfc3339(),
         "bids": [],
         "asks": [],
     })

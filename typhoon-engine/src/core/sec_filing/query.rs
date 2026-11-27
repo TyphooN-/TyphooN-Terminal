@@ -87,8 +87,8 @@ pub fn get_insider_trades(
     ticker: Option<&str>,
     days: i32,
 ) -> Result<Vec<InsiderTrade>, String> {
-    let cutoff = (chrono::Utc::now() - chrono::Duration::days(days as i64))
-        .format("%Y-%m-%d")
+    let cutoff = (::time::OffsetDateTime::now_utc() - ::time::SignedDuration::days(days as i64))
+        .date()
         .to_string();
 
     let (sql, params_vec): (String, Vec<Box<dyn rusqlite::types::ToSql>>) = if let Some(t) = ticker
@@ -228,8 +228,8 @@ pub fn get_all_filings(conn: &Connection) -> Result<Vec<SecFiling>, String> {
 /// per-symbol depth goes through `get_insider_trades(conn, Some(ticker), days)`,
 /// which rides `idx_insider_ticker`.
 pub fn get_all_insider_trades(conn: &Connection) -> Result<Vec<InsiderTrade>, String> {
-    let cutoff = (chrono::Utc::now() - chrono::Duration::days(1825))
-        .format("%Y-%m-%d")
+    let cutoff = (::time::OffsetDateTime::now_utc() - ::time::SignedDuration::days(1825))
+        .date()
         .to_string();
     // prepare_cached: called every BG cycle.
     let mut stmt = conn.prepare_cached(

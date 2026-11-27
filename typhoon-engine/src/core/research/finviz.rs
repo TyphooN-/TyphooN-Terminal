@@ -7,6 +7,7 @@
 //! as `### Finviz-Style Snapshot`. Everything is computed on snapshot build —
 //! never per-frame (ADR-098 discipline).
 
+use crate::core::datetime::parse_iso_date;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
@@ -68,8 +69,8 @@ fn pct(from: f64, to: f64) -> Option<f64> {
     (from > 0.0 && from.is_finite() && to.is_finite()).then(|| (to / from - 1.0) * 100.0)
 }
 
-fn close_at_or_before(rows: &[HistoricalPriceRow], anchor: chrono::NaiveDate) -> Option<f64> {
-    let anchor = anchor.format("%Y-%m-%d").to_string();
+fn close_at_or_before(rows: &[HistoricalPriceRow], anchor: ::time::Date) -> Option<f64> {
+    let anchor = anchor.to_string();
     let idx = rows.partition_point(|r| r.date.as_str() > anchor.as_str());
     rows.get(idx).map(|r| r.close)
 }
@@ -79,8 +80,8 @@ fn close_at_or_before(rows: &[HistoricalPriceRow], anchor: chrono::NaiveDate) ->
 /// newest-first, as `get_historical_price` returns them.
 fn window_return(rows: &[HistoricalPriceRow], days: i64) -> Option<f64> {
     let newest = rows.first()?;
-    let newest_date = chrono::NaiveDate::parse_from_str(&newest.date, "%Y-%m-%d").ok()?;
-    let anchor = newest_date - chrono::Duration::days(days);
+    let newest_date = parse_iso_date(&newest.date).ok()?;
+    let anchor = newest_date - ::time::SignedDuration::days(days);
     pct(close_at_or_before(rows, anchor)?, newest.close)
 }
 

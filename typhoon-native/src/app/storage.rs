@@ -1,5 +1,6 @@
 use super::*;
 use std::hash::{Hash, Hasher};
+use typhoon_engine::core::datetime::{TimestampExt, from_unix_millis};
 
 fn sortable_header(
     ui: &mut egui::Ui,
@@ -367,7 +368,7 @@ impl TyphooNApp {
                 })
                 .map(|(cache_key, count, ts)| (cache_key.clone(), *count, *ts))
                 .collect();
-            let now_ms = chrono::Utc::now().timestamp_millis();
+            let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
             rows.sort_by(|a, b| {
                 let size_a = self
                     .bg
@@ -852,7 +853,7 @@ impl TyphooNApp {
                         );
                         ui.end_row();
 
-                        let now = chrono::Utc::now().timestamp();
+                        let now = ::time::OffsetDateTime::now_utc().unix_timestamp();
                         let now_ms = now * 1000;
                         let mut delete_key: Option<String> = None;
                         let frozen_threshold_ms = |tf: &str| -> Option<i64> {
@@ -874,8 +875,8 @@ impl TyphooNApp {
                             if ms <= 0 {
                                 "\u{2014}".to_string()
                             } else {
-                                chrono::DateTime::from_timestamp_millis(ms)
-                                    .map(|d| d.format("%Y-%m-%d").to_string())
+                                from_unix_millis(ms)
+                                    .map(|d| d.date().to_string())
                                     .unwrap_or_else(|| "?".to_string())
                             }
                         };

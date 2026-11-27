@@ -1,4 +1,5 @@
 use super::*;
+use typhoon_engine::core::datetime::TimestampExt;
 
 impl TyphooNApp {
     pub(super) fn tick_kraken_ws_scheduling(&mut self, now_instant: std::time::Instant) {
@@ -108,7 +109,7 @@ impl TyphooNApp {
         // Mark each (symbol, tf) WS-fresh so the REST scheduler skips refetch while
         // the WS feed is keeping the cache current. O(n) over the flush batch;
         // per-key insert is O(1).
-        let now_ms = chrono::Utc::now().timestamp_millis();
+        let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
         for (symbol, tf, last_bar_ts_ms) in fresh {
             // Real bars arrived, so this pair is not a permanent hole: drop any
             // escalated snapshot-sweep backoff it accumulated while empty.

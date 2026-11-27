@@ -9,7 +9,11 @@ impl TyphooNApp {
         }
 
         if let Some(image) = screenshot {
-            let ts = chrono::Utc::now().format("%Y%m%d_%H%M%S");
+            let ts = ::time::OffsetDateTime::now_utc()
+                .format(::time::macros::format_description!(
+                    "[year][month][day]_[hour][minute][second]"
+                ))
+                .unwrap_or_default();
             let pictures_dir = if let Ok(home) = std::env::var("HOME") {
                 let p = std::path::PathBuf::from(home).join("Pictures");
                 let _ = std::fs::create_dir_all(&p);
@@ -48,7 +52,7 @@ impl TyphooNApp {
     pub(super) fn render_screenshots_gallery_window(&mut self, ctx: &egui::Context) {
         // ── Screenshots Gallery (palette: SCREENSHOTS / GALLERY) ──
         if self.show_screenshots_gallery {
-            let now_ts = chrono::Utc::now().timestamp();
+            let now_ts = ::time::OffsetDateTime::now_utc().unix_timestamp();
             if now_ts - self.screenshots_last_refresh > 10 {
                 self.scan_screenshots();
             }
@@ -142,9 +146,16 @@ impl TyphooNApp {
                                         ui.label(
                                             egui::RichText::new(format!("{:.1} KB", kb)).small(),
                                         );
-                                        let ts = chrono::DateTime::from_timestamp(*mtime, 0)
-                                            .map(|d| d.format("%Y-%m-%d %H:%M").to_string())
-                                            .unwrap_or_else(|| "-".into());
+                                        let ts =
+                                            ::time::OffsetDateTime::from_unix_timestamp(*mtime)
+                                                .ok()
+                                                .map(|d| {
+                                                    d.format(::time::macros::format_description!(
+                                                        "[year]-[month]-[day] [hour]:[minute]"
+                                                    ))
+                                                    .unwrap_or_default()
+                                                })
+                                                .unwrap_or_else(|| "-".into());
                                         ui.label(egui::RichText::new(ts).small());
                                         ui.horizontal(|ui| {
                                             if ui

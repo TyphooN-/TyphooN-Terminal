@@ -1,4 +1,7 @@
 use super::*;
+#[cfg(test)]
+use crate::core::datetime::date_from_ymd;
+use crate::core::datetime::parse_iso_date;
 
 pub fn create_research_tables_v2(conn: &Connection) -> Result<(), String> {
     conn.execute_batch(
@@ -315,13 +318,17 @@ pub fn stock_splits_need_bar_cache_invalidation(
     existing: &[StockSplit],
     incoming: &[StockSplit],
 ) -> bool {
-    stock_splits_need_bar_cache_invalidation_at(existing, incoming, chrono::Utc::now())
+    stock_splits_need_bar_cache_invalidation_at(
+        existing,
+        incoming,
+        ::time::OffsetDateTime::now_utc(),
+    )
 }
 
 fn stock_splits_need_bar_cache_invalidation_at(
     existing: &[StockSplit],
     incoming: &[StockSplit],
-    now: chrono::DateTime<chrono::Utc>,
+    now: ::time::OffsetDateTime,
 ) -> bool {
     let split_key = |date: &str, numerator: f64, denominator: f64| {
         (
@@ -342,14 +349,14 @@ fn stock_splits_need_bar_cache_invalidation_at(
         if factor < 2.0 {
             return false;
         }
-        let Some(ex) = chrono::NaiveDate::parse_from_str(split.date.trim(), "%Y-%m-%d")
+        let Some(ex) = parse_iso_date(split.date.trim())
             .ok()
-            .and_then(|d| d.and_hms_opt(0, 0, 0))
-            .map(|dt| dt.and_utc())
+            .and_then(|d| d.with_hms(0, 0, 0).ok())
+            .map(|dt| dt.assume_utc())
         else {
             return false;
         };
-        let age_days = now.signed_duration_since(ex).num_days();
+        let age_days = (now - ex).whole_days();
         if !(0..=SPLIT_INVALIDATION_MAX_AGE_DAYS).contains(&age_days) {
             return false;
         }
@@ -738,12 +745,13 @@ mod split_invalidation_tests {
         }
     }
 
-    fn now() -> chrono::DateTime<chrono::Utc> {
-        chrono::NaiveDate::from_ymd_opt(2026, 7, 5)
+    fn now() -> ::time::OffsetDateTime {
+        date_from_ymd(2026, 7, 5)
             .unwrap()
-            .and_hms_opt(0, 0, 0)
+            .with_hms(0, 0, 0)
+            .ok()
             .unwrap()
-            .and_utc()
+            .assume_utc()
     }
 
     fn needs(existing: &[StockSplit], incoming: &[StockSplit]) -> bool {

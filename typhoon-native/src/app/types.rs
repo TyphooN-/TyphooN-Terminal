@@ -122,7 +122,11 @@ pub(crate) fn unresolvable_pair_key(broker: &str, symbol: &str, timeframe: &str)
 
 impl LogEntry {
     pub(crate) fn now_ts() -> String {
-        chrono::Utc::now().format("%H:%M:%S").to_string()
+        ::time::OffsetDateTime::now_utc()
+            .format(::time::macros::format_description!(
+                "[hour]:[minute]:[second]"
+            ))
+            .unwrap_or_default()
     }
     pub(crate) fn new(level: LogLevel, msg: String) -> Self {
         let timestamp = Self::now_ts();

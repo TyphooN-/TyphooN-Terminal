@@ -752,7 +752,7 @@ fn group_articles_preserves_singletons() {
 #[test]
 fn count_older_than_matches_purge_count() {
     let conn = mem_conn();
-    let now = chrono::Utc::now().timestamp();
+    let now = ::time::OffsetDateTime::now_utc().unix_timestamp();
     // 5 articles spanning a year of ages.
     let ages_days: [i64; 5] = [1, 30, 100, 200, 400];
     for (i, age) in ages_days.iter().enumerate() {

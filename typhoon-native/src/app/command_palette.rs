@@ -124,8 +124,14 @@ impl TyphooNApp {
                 for (id, label, healthy, last_ts) in &summary {
                     let status = if *healthy { "HEALTHY" } else { "DOWN" };
                     let last = if *last_ts > 0 {
-                        chrono::DateTime::from_timestamp(*last_ts, 0)
-                            .map(|d| d.format("%H:%M:%S").to_string())
+                        ::time::OffsetDateTime::from_unix_timestamp(*last_ts)
+                            .ok()
+                            .map(|d| {
+                                d.format(::time::macros::format_description!(
+                                    "[hour]:[minute]:[second]"
+                                ))
+                                .unwrap_or_default()
+                            })
                             .unwrap_or_default()
                     } else {
                         "never".to_string()

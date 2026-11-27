@@ -42,6 +42,7 @@
 //! a non-finite or non-positive trade — a fee is never allowed to become the
 //! reason an accounting invariant breaks.
 
+use crate::core::datetime::parse_iso_date;
 use serde::{Deserialize, Serialize};
 use std::error::Error;
 use std::fmt;
@@ -630,9 +631,7 @@ fn check_calendar_date(field: &'static str, value: &str) -> Result<(), FeeSchedu
     {
         return Err(invalid());
     }
-    chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d")
-        .map(|_| ())
-        .map_err(|_| invalid())
+    parse_iso_date(value).map(|_| ()).map_err(|_| invalid())
 }
 
 fn check_non_negative(field: &'static str, value: f64) -> Result<(), FeeScheduleError> {

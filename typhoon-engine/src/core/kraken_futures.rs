@@ -4,6 +4,8 @@
 //! Private account/trading endpoints are intentionally separate from this
 //! module.
 
+use crate::core::datetime::{TimestampExt, date_from_ymd, from_unix_millis, parse_rfc3339};
+
 const INSTRUMENTS_URL: &str = "https://futures.kraken.com/derivatives/api/v3/instruments";
 const CHARTS_BASE: &str = "https://futures.kraken.com/api/charts/v1";
 
@@ -142,14 +144,14 @@ pub async fn fetch_candles(
     let end_ms = if end_ms > 0 {
         end_ms
     } else {
-        chrono::Utc::now().timestamp_millis()
+        ::time::OffsetDateTime::now_utc().unix_millis()
     };
     let mut cursor_ms = if start_ms > 0 {
         start_ms
     } else {
-        chrono::NaiveDate::from_ymd_opt(2018, 1, 1)
-            .and_then(|d| d.and_hms_opt(0, 0, 0))
-            .map(|ndt| ndt.and_utc().timestamp_millis())
+        date_from_ymd(2018, 1, 1)
+            .and_then(|d| d.with_hms(0, 0, 0).ok())
+            .map(|ndt| ndt.assume_utc().unix_millis())
             .unwrap_or(0)
     }
     .max(0);
@@ -227,9 +229,7 @@ fn parse_ts_ms(value: &serde_json::Value) -> Option<i64> {
                     raw.saturating_mul(1000)
                 });
             }
-            chrono::DateTime::parse_from_rfc3339(s)
-                .ok()
-                .map(|dt| dt.timestamp_millis())
+            parse_rfc3339(s).ok().map(|dt| dt.unix_millis())
         }
         _ => None,
     }
@@ -279,7 +279,7 @@ fn parse_candle_value(
     if !(open > 0.0 && high > 0.0 && low > 0.0 && close > 0.0 && high >= low) {
         return None;
     }
-    let dt = chrono::DateTime::from_timestamp_millis(ts_ms)?;
+    let dt = from_unix_millis(ts_ms)?;
     Some(serde_json::json!({
         "timestamp": dt.to_rfc3339(),
         "open": open,

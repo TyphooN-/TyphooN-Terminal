@@ -1,4 +1,5 @@
 use super::*;
+use typhoon_engine::core::datetime::TimestampExt;
 
 /// Run `passes` background loads of `symbol` [MN1] the way the MTF Grid fill does
 /// (a fresh temp chart and a throwaway log per pass) and return the last pass's bar
@@ -64,7 +65,9 @@ fn background_reloads_of_an_empty_cell_warn_once_until_it_loads_bars() {
         let path = std::env::temp_dir().join(format!(
             "typhoon-missing-chart-data-{label}-test-{}-{}.db",
             std::process::id(),
-            chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
+            ::time::OffsetDateTime::now_utc()
+                .unix_nanos_i64()
+                .unwrap_or_default()
         ));
         (SqliteCache::open(&path).unwrap(), path)
     };

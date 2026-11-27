@@ -1,4 +1,5 @@
 use super::*;
+use typhoon_engine::core::datetime::{TimestampExt, parse_iso_date};
 
 impl TyphooNApp {
     pub(super) fn render_research_ingest_windows(&mut self, ctx: &egui::Context) {
@@ -133,7 +134,7 @@ impl TyphooNApp {
                                         .set_file_name(format!(
                                             "research_packet_{}_{}.md",
                                             self.packet_viewer_symbol.replace(',', "_"),
-                                            chrono::Utc::now().format("%Y%m%d_%H%M%S")
+                                            ::time::OffsetDateTime::now_utc().format(::time::macros::format_description!("[year][month][day]_[hour][minute][second]")).unwrap_or_default()
                                         ))
                                         .add_filter("Markdown", &["md"])
                                         .save_file()
@@ -277,16 +278,16 @@ impl TyphooNApp {
                 .and_then(|m| m.modified())
                 .ok()
                 .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .and_then(|d| chrono::DateTime::from_timestamp(d.as_secs() as i64, 0))
-                .map(|dt| dt.format("%Y-%m-%d").to_string())
-                .unwrap_or_else(|| chrono::Utc::now().format("%Y-%m-%d").to_string())
+                .and_then(|d| ::time::OffsetDateTime::from_unix_timestamp(d.as_secs() as i64).ok())
+                .map(|dt| dt.date().to_string())
+                .unwrap_or_else(|| ::time::OffsetDateTime::now_utc().date().to_string())
         });
         let artifact = ImportedResearchArtifact {
             symbol: symbol.clone(),
             report_date: report_date.clone(),
             filename: filename.clone(),
             source_path: path.display().to_string(),
-            imported_at: chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+            imported_at: ::time::OffsetDateTime::now_utc().to_rfc3339_seconds_z(),
             content,
         };
         let safe_name: String = filename
@@ -336,7 +337,7 @@ fn research_artifact_date_from_filename(filename: &str) -> Option<String> {
     for i in 0..chars.len().saturating_sub(9) {
         if chars.get(i + 4) == Some(&'-') && chars.get(i + 7) == Some(&'-') {
             let candidate: String = chars[i..i + 10].iter().collect();
-            if chrono::NaiveDate::parse_from_str(&candidate, "%Y-%m-%d").is_ok() {
+            if parse_iso_date(&candidate).is_ok() {
                 return Some(candidate);
             }
         }

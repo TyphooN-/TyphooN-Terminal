@@ -1,4 +1,5 @@
 use super::*;
+use typhoon_engine::core::datetime::TimestampExt;
 
 impl TyphooNApp {
     pub(super) fn handle_broker_quote(&mut self, symbol: String, bid: f64, ask: f64, last: f64) {
@@ -135,7 +136,7 @@ impl TyphooNApp {
         // Stronger MTF/foreground sync priority for live trades: mark WS-fresh for *exactly the TFs that have open charts for this symbol*
         // (not just hardcoded M1/M5). This keeps focused MTF cells fresh in the scheduler when trades arrive, reducing unnecessary REST.
         if t.bid.is_none() && t.ask.is_none() && t.volume_24h.unwrap_or(0.0) > 0.0 {
-            let now_ms = chrono::Utc::now().timestamp_millis();
+            let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
             if let Some(idxs) = self.chart_by_bare.get(&wanted) {
                 for &i in idxs {
                     if let Some(chart) = self.charts.get(i) {
@@ -209,7 +210,7 @@ impl TyphooNApp {
             return;
         }
 
-        let received_at_ms = chrono::Utc::now().timestamp_millis();
+        let received_at_ms = ::time::OffsetDateTime::now_utc().unix_millis();
         self.kraken_equity_quote_meta.insert(
             symbol.clone(),
             KrakenEquityQuoteMeta {
@@ -273,7 +274,7 @@ impl TyphooNApp {
             || self.kr_position_asset_tails.contains(&key);
         if quote_updates_position {
             self.refresh_kraken_position_costs();
-            self.positions_last_update_ts = chrono::Utc::now().timestamp();
+            self.positions_last_update_ts = ::time::OffsetDateTime::now_utc().unix_timestamp();
         }
 
         // Push live mid to the watchlist for instant reactivity — but only from a
@@ -340,7 +341,8 @@ impl TyphooNApp {
                     } else {
                         row.last = mid;
                     }
-                    self.watchlist_last_update_ts = chrono::Utc::now().timestamp();
+                    self.watchlist_last_update_ts =
+                        ::time::OffsetDateTime::now_utc().unix_timestamp();
                 }
             }
         }

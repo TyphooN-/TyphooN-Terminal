@@ -6,6 +6,8 @@
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
+#[cfg(test)]
+use typhoon_engine::core::datetime::{TimestampExt, parse_rfc3339};
 
 use typhoon_engine::core::strategy_builder::{
     DirectionConstraint, GeneralStrategyBuilder, IndicatorDraft, NnfxBuilderConfig, NnfxEntryMode,
@@ -1325,7 +1327,6 @@ mod tests {
 
     #[test]
     fn save_clear_reload_rerun_preserves_verified_report_metrics_exactly() {
-        use chrono::{Duration, TimeZone, Utc};
         use typhoon_engine::broker::alpaca::Bar;
         use typhoon_engine::core::strategy_dataset::{
             AdjustmentPolicy, CalendarPolicy, DatasetManifestInput, DatasetProvenance,
@@ -1339,7 +1340,7 @@ mod tests {
         use typhoon_engine::core::strategy_metrics::METRICS_SCHEMA_VERSION;
         use typhoon_engine::core::strategy_report::StrategyReportArtifact;
 
-        fn bar(timestamp: chrono::DateTime<Utc>, open: f64, close: f64) -> Bar {
+        fn bar(timestamp: ::time::OffsetDateTime, open: f64, close: f64) -> Bar {
             Bar {
                 timestamp: timestamp.to_rfc3339(),
                 open,
@@ -1385,7 +1386,7 @@ mod tests {
             calendar: CalendarPolicy::Continuous24x7,
             qa_policy: DatasetQaPolicy::default(),
         };
-        let start = Utc.with_ymd_and_hms(2024, 1, 1, 0, 0, 0).unwrap();
+        let start = ::time::macros::datetime!(2024-01-01 00:00:00 UTC);
         let closes = [100.0, 104.0, 98.0, 109.0, 101.0, 112.0, 99.0, 115.0];
         let parent_bars: Vec<_> = closes
             .iter()
@@ -1396,7 +1397,11 @@ mod tests {
                 } else {
                     closes[index - 1]
                 };
-                bar(start + Duration::days(index as i64), open, *close)
+                bar(
+                    start + ::time::SignedDuration::days(index as i64),
+                    open,
+                    *close,
+                )
             })
             .collect();
         let mut finer_bars = Vec::new();
@@ -1411,7 +1416,9 @@ mod tests {
                     day_open + (*close - day_open) * (f64::from(quarter) / 4.0)
                 };
                 finer_bars.push(bar(
-                    start + Duration::days(day as i64) + Duration::hours(i64::from(quarter) * 6),
+                    start
+                        + ::time::SignedDuration::days(day as i64)
+                        + ::time::SignedDuration::hours(i64::from(quarter) * 6),
                     quarter_open,
                     quarter_close,
                 ));
@@ -1463,11 +1470,7 @@ mod tests {
                 bar_times_ms: Arc::from(
                     parent_bars
                         .iter()
-                        .map(|bar| {
-                            chrono::DateTime::parse_from_rfc3339(&bar.timestamp)
-                                .unwrap()
-                                .timestamp_millis()
-                        })
+                        .map(|bar| parse_rfc3339(&bar.timestamp).unwrap().unix_millis())
                         .collect::<Vec<_>>(),
                 ),
             },

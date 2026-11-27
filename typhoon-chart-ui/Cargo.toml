@@ -6,6 +6,6 @@ description = "Chart-UI view + chart-local state layer for TyphooN Terminal (ADR
 
 [dependencies]
 typhoon-engine = { workspace = true }
-chrono = { workspace = true }
+time = { workspace = true }
 # Same egui as typhoon-native (0.37) so egui types unify across the workspace.
 egui = { workspace = true }

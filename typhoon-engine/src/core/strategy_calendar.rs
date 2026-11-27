@@ -31,6 +31,7 @@
 //!   not representable, and is rejected by being unrepresentable rather than
 //!   approximated.
 
+use crate::core::datetime::{date_from_ymd, utc_wall_time};
 use crate::core::market_session;
 use crate::core::strategy_dataset::{CalendarGranularity, CalendarPolicy, CalendarVerdict};
 
@@ -49,8 +50,6 @@ pub const MAX_EXCEPTION_TEXT_BYTES: usize = 256;
 
 /// Minutes in a day. A window is stated inside `[0, MINUTES_PER_DAY]`.
 pub const MINUTES_PER_DAY: u32 = 24 * 60;
-
-const NANOS_PER_SECOND: i64 = 1_000_000_000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CalendarError {
@@ -179,9 +178,9 @@ impl ExchangeTimeZone {
     }
 
     /// The venue-local wall clock for a UTC instant.
-    fn local(self, utc: chrono::DateTime<chrono::Utc>) -> chrono::NaiveDateTime {
+    fn local(self, utc: ::time::OffsetDateTime) -> ::time::PlainDateTime {
         match self {
-            Self::Utc => utc.naive_utc(),
+            Self::Utc => utc_wall_time(utc),
             Self::UsEastern => market_session::us_eastern_datetime(utc),
         }
     }
@@ -232,8 +231,8 @@ impl EarlyCloseRule {
     }
 
     /// The local minute trading stops on `date`, when this rule shortens it.
-    fn close_minute_on(self, date: chrono::NaiveDate) -> Option<u32> {
-        use chrono::{Datelike, Weekday};
+    fn close_minute_on(self, date: ::time::Date) -> Option<u32> {
+        use ::time::Weekday;
         let Self::UsEquity { close_minute } = self else {
             return None;
         };
@@ -241,19 +240,20 @@ impl EarlyCloseRule {
         // July 3, but only when Independence Day is actually observed on the
         // 4th — a July 4 that lands on a weekend moves the holiday, and the
         // early close moves with it rather than stranding on the 3rd.
-        if date.month() == 7
+        if date.month() == ::time::Month::July
             && date.day() == 3
-            && chrono::NaiveDate::from_ymd_opt(year, 7, 4)
-                .is_some_and(|fourth| !matches!(fourth.weekday(), Weekday::Sat | Weekday::Sun))
+            && date_from_ymd(year, 7, 4).is_some_and(|fourth| {
+                !matches!(fourth.weekday(), Weekday::Saturday | Weekday::Sunday)
+            })
         {
             return Some(close_minute);
         }
-        if date.month() == 12 && date.day() == 24 {
+        if date.month() == ::time::Month::December && date.day() == 24 {
             return Some(close_minute);
         }
         // The Friday after the fourth Thursday in November.
         if fourth_thursday_of_november(year)
-            .and_then(|day| day.checked_add_signed(chrono::Duration::days(1)))
+            .and_then(|day| day.checked_add(::time::SignedDuration::days(1)))
             == Some(date)
         {
             return Some(close_minute);
@@ -263,13 +263,13 @@ impl EarlyCloseRule {
 }
 
 /// Thanksgiving Day: the fourth Thursday in November.
-fn fourth_thursday_of_november(year: i32) -> Option<chrono::NaiveDate> {
-    use chrono::{Datelike, Weekday};
-    let first = chrono::NaiveDate::from_ymd_opt(year, 11, 1)?;
-    let offset = (7 + Weekday::Thu.num_days_from_monday() as i64
-        - first.weekday().num_days_from_monday() as i64)
+fn fourth_thursday_of_november(year: i32) -> Option<::time::Date> {
+    use ::time::Weekday;
+    let first = date_from_ymd(year, 11, 1)?;
+    let offset = (7 + Weekday::Thursday.number_days_from_monday() as i64
+        - first.weekday().number_days_from_monday() as i64)
         % 7;
-    first.checked_add_signed(chrono::Duration::days(offset + 21))
+    first.checked_add(::time::SignedDuration::days(offset + 21))
 }
 
 /// How the intraday layer restricts a day the policy already calls tradable.
@@ -314,7 +314,8 @@ pub struct TradingCalendarSpec {
 #[serde(deny_unknown_fields)]
 pub struct CalendarException {
     /// Exchange-local civil date; no UTC offset is baked into the exception.
-    pub local_date: chrono::NaiveDate,
+    #[serde(with = "crate::core::datetime::serde_date")]
+    pub local_date: ::time::Date,
     pub source_record_id: String,
     pub label: String,
     pub kind: CalendarExceptionKind,
@@ -486,7 +487,7 @@ impl TradingCalendar {
         }
     }
 
-    pub fn status_at(&self, utc: chrono::DateTime<chrono::Utc>) -> SessionStatus {
+    pub fn status_at(&self, utc: ::time::OffsetDateTime) -> SessionStatus {
         let local = self.spec.time_zone.local(utc);
         // Exceptions are validated unique and ascending by local date, so this
         // is a binary search rather than the linear scan a per-bar hot path
@@ -566,7 +567,7 @@ impl TradingCalendar {
 /// this published day is genuinely shorter than a regular one. An override that
 /// runs to the usual bell is not an early close and must not claim to be.
 fn status_in_windows(
-    local: chrono::NaiveDateTime,
+    local: ::time::PlainDateTime,
     windows: &[LocalSessionWindow],
     regular_close: Option<u32>,
 ) -> SessionStatus {
@@ -637,15 +638,12 @@ impl<'de> serde::Deserialize<'de> for TradingCalendar {
     }
 }
 
-fn minute_of_day(local: chrono::NaiveDateTime) -> u32 {
-    use chrono::Timelike;
-    local.hour() * 60 + local.minute()
+fn minute_of_day(local: ::time::PlainDateTime) -> u32 {
+    u32::from(local.hour()) * 60 + u32::from(local.minute())
 }
 
-fn utc_from_nanos(utc_ns: i64) -> Option<chrono::DateTime<chrono::Utc>> {
-    let seconds = utc_ns.div_euclid(NANOS_PER_SECOND);
-    let nanos = utc_ns.rem_euclid(NANOS_PER_SECOND) as u32;
-    chrono::DateTime::from_timestamp(seconds, nanos)
+fn utc_from_nanos(utc_ns: i64) -> Option<::time::OffsetDateTime> {
+    ::time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(utc_ns)).ok()
 }
 
 fn validate_spec(spec: &TradingCalendarSpec) -> Result<(), CalendarError> {

@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::datetime::date_from_ymd;
 use crate::core::strategy_metrics::METRICS_SCHEMA_VERSION;
 use std::collections::BTreeSet;
 
@@ -426,7 +427,7 @@ fn v3_execution_configs_keep_their_sealed_identity() {
 fn settings_bound_to_a_reference_calendar(artifact_id: &str) -> ExecutionSettings {
     let spec = TradingCalendarSpec {
         exceptions: vec![CalendarException {
-            local_date: chrono::NaiveDate::from_ymd_opt(2024, 12, 25).expect("a real date"),
+            local_date: date_from_ymd(2024, 12, 25).expect("a real date"),
             source_record_id: "christmas-2024".to_string(),
             label: "Christmas Day".to_string(),
             kind: CalendarExceptionKind::Closed,

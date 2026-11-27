@@ -13,7 +13,7 @@ pub(super) fn handle_factor_rank_core_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let (subject_cap, peers, sector) = if let Some(cache) =
                     shared_cache_broker.read().ok().and_then(|g| g.clone())
                 {
@@ -62,7 +62,7 @@ pub(super) fn handle_factor_rank_core_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let (subject, peers, sector) = if let Some(cache) =
                     shared_cache_broker.read().ok().and_then(|g| g.clone())
                 {
@@ -112,7 +112,7 @@ pub(super) fn handle_factor_rank_core_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let (subject, peers, sector) = if let Some(cache) =
                     shared_cache_broker.read().ok().and_then(|g| g.clone())
                 {
@@ -161,7 +161,7 @@ pub(super) fn handle_factor_rank_core_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let (ptfs, margins, accruals) =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -192,7 +192,7 @@ pub(super) fn handle_factor_rank_core_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let (subject, peer_stmts, sector) = if let Some(cache) =
                     shared_cache_broker.read().ok().and_then(|g| g.clone())
                 {
@@ -242,7 +242,7 @@ pub(super) fn handle_factor_rank_core_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let (subject, peers, sector) = if let Some(cache) =
                     shared_cache_broker.read().ok().and_then(|g| g.clone())
                 {
@@ -292,7 +292,7 @@ pub(super) fn handle_factor_rank_core_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let (subject, peers, sector) = if let Some(cache) =
                     shared_cache_broker.read().ok().and_then(|g| g.clone())
                 {
@@ -342,7 +342,7 @@ pub(super) fn handle_factor_rank_core_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let (subject, peers, sector) = if let Some(cache) =
                     shared_cache_broker.read().ok().and_then(|g| g.clone())
                 {
@@ -393,7 +393,7 @@ pub(super) fn handle_factor_rank_core_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let (subject, peers, sector) = if let Some(cache) =
                     shared_cache_broker.read().ok().and_then(|g| g.clone())
                 {

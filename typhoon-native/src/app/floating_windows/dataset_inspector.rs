@@ -17,6 +17,7 @@ use crate::app::dataset_inspector_model::{
     MaterializationIdentity, MaterializationPump, clamp_page_size, last_page_offset,
     next_page_offset, previous_page_offset,
 };
+use typhoon_engine::core::datetime::{TimestampExt, from_unix_millis};
 use typhoon_engine::core::strategy_dataset::{
     AdjustmentPolicy, CalendarPolicy, DatasetManifestInput, DatasetProvenance, DatasetQaPolicy,
     DatasetQaSeverity,
@@ -164,9 +165,9 @@ impl TyphooNApp {
         let result = draft.pump(&identity, |index| {
             let bar = &chart.bars[index];
             EngineBar {
-                timestamp: chrono::DateTime::from_timestamp_millis(bar.ts_ms)
-                    .unwrap_or_default()
-                    .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+                timestamp: from_unix_millis(bar.ts_ms)
+                    .unwrap_or(::time::OffsetDateTime::UNIX_EPOCH)
+                    .to_rfc3339_seconds_z(),
                 open: bar.open,
                 high: bar.high,
                 low: bar.low,

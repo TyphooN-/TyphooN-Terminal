@@ -1,4 +1,5 @@
 use super::*;
+use typhoon_engine::core::datetime::parse_rfc3339;
 
 #[test]
 fn yahoo_chart_429_backoff_escalates_then_caps() {
@@ -126,11 +127,7 @@ fn broad_kraken_fundamentals_auto_scrape_is_bounded() {
 
 #[test]
 fn kraken_xstocks_session_status_tracks_all_24_5_sessions() {
-    let at = |ts: &str| {
-        chrono::DateTime::parse_from_rfc3339(ts)
-            .unwrap()
-            .with_timezone(&chrono::Utc)
-    };
+    let at = |ts: &str| parse_rfc3339(ts).unwrap().to_offset(::time::UtcOffset::UTC);
 
     assert!(
         kraken_xstocks_session_status_at(at("2026-06-01T07:30:00Z"), true)
@@ -156,11 +153,7 @@ fn kraken_xstocks_session_status_tracks_all_24_5_sessions() {
 
 #[test]
 fn kraken_xstocks_session_status_closes_overnight_window_without_overnight_support() {
-    let at = |ts: &str| {
-        chrono::DateTime::parse_from_rfc3339(ts)
-            .unwrap()
-            .with_timezone(&chrono::Utc)
-    };
+    let at = |ts: &str| parse_rfc3339(ts).unwrap().to_offset(::time::UtcOffset::UTC);
     // 21:00 UTC = 17:00 ET (after-hours): a no-overnight symbol counts down to
     // the 8 PM close, not to an overnight session.
     assert!(
@@ -187,11 +180,7 @@ fn kraken_xstocks_session_status_closes_overnight_window_without_overnight_suppo
 
 #[test]
 fn kraken_xstocks_session_status_is_holiday_aware() {
-    let at = |ts: &str| {
-        chrono::DateTime::parse_from_rfc3339(ts)
-            .unwrap()
-            .with_timezone(&chrono::Utc)
-    };
+    let at = |ts: &str| parse_rfc3339(ts).unwrap().to_offset(::time::UtcOffset::UTC);
     // 2026-07-03 (Fri) is observed Independence Day: noon ET reads CLOSED with
     // the holiday name, not a normal CORE session (ADR-110).
     let holiday_noon = kraken_xstocks_session_status_at(at("2026-07-03T16:00:00Z"), true);
@@ -227,15 +216,15 @@ fn kraken_xstocks_session_status_is_holiday_aware() {
 
 #[test]
 fn kraken_xstocks_session_status_closes_only_for_weekend_window() {
-    let friday_after = chrono::DateTime::parse_from_rfc3339("2026-06-05T23:00:00Z")
+    let friday_after = parse_rfc3339("2026-06-05T23:00:00Z")
         .unwrap()
-        .with_timezone(&chrono::Utc);
-    let saturday = chrono::DateTime::parse_from_rfc3339("2026-06-06T16:00:00Z")
+        .to_offset(::time::UtcOffset::UTC);
+    let saturday = parse_rfc3339("2026-06-06T16:00:00Z")
         .unwrap()
-        .with_timezone(&chrono::Utc);
-    let sunday_open = chrono::DateTime::parse_from_rfc3339("2026-06-08T00:30:00Z")
+        .to_offset(::time::UtcOffset::UTC);
+    let sunday_open = parse_rfc3339("2026-06-08T00:30:00Z")
         .unwrap()
-        .with_timezone(&chrono::Utc);
+        .to_offset(::time::UtcOffset::UTC);
 
     assert!(
         kraken_xstocks_session_status_at(friday_after, true)
@@ -366,10 +355,8 @@ fn ui_task_watchdog_marks_stale_and_clears_when_idle() {
 
 #[test]
 fn xstocks_weekend_closed_spans_friday_8pm_to_sunday_8pm_et() {
-    fn at(ts: &str) -> chrono::DateTime<chrono::Utc> {
-        chrono::DateTime::parse_from_rfc3339(ts)
-            .unwrap()
-            .with_timezone(&chrono::Utc)
+    fn at(ts: &str) -> ::time::OffsetDateTime {
+        parse_rfc3339(ts).unwrap().to_offset(::time::UtcOffset::UTC)
     }
     // June ⇒ EDT (UTC−4). 2026-06-12 is a Friday.
     assert!(!kraken_xstocks_weekend_closed_at(at(

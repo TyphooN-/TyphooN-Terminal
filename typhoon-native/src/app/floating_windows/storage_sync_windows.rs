@@ -1,4 +1,5 @@
 use super::*;
+use typhoon_engine::core::datetime::{TimestampExt, from_unix_millis};
 
 const NEWS_PURGE_NOTCHES_DAYS: &[(i64, &str)] = &[
     (7, "7 days"),
@@ -74,8 +75,8 @@ impl TyphooNApp {
         let Some(cache) = self.cache.clone() else {
             return;
         };
-        let cutoff_ts =
-            chrono::Utc::now().timestamp() - NEWS_PURGE_NOTCHES_DAYS[idx].0 * 86_400;
+        let cutoff_ts = ::time::OffsetDateTime::now_utc().unix_timestamp()
+            - NEWS_PURGE_NOTCHES_DAYS[idx].0 * 86_400;
         let (tx, rx) = std::sync::mpsc::channel();
         self.storage_purge_news_count_rx = Some(rx);
         let db_total = self.news_db_total;
@@ -334,7 +335,7 @@ impl TyphooNApp {
                                         let size_before = size;
                                         let _ = log_tx.send(BrokerCmd::CompactStorage { db_path: db_path.clone(), level: auto_compact::TARGET_LEVEL });
                                         self.auto_compact_in_progress = true;
-                                        self.auto_compact_started_ms = chrono::Utc::now().timestamp_millis();
+                                        self.auto_compact_started_ms = ::time::OffsetDateTime::now_utc().unix_millis();
                                         self.log.push_back(LogEntry::info(format!(
                                             "Compacting cache at zstd-{} (current: {:.1} MB)... this may take several minutes",
                                             auto_compact::TARGET_LEVEL,
@@ -468,7 +469,7 @@ impl TyphooNApp {
                                     }
                                 });
                                 ui.horizontal(|ui| {
-                                    let now_ms = chrono::Utc::now().timestamp_millis();
+                                    let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
                                     let last_label = if self.auto_compact_last_run_ms <= 0 {
                                         "never".to_string()
                                     } else {
@@ -493,11 +494,10 @@ impl TyphooNApp {
                                     let next_label = if next_ms <= now_ms + 60_000 {
                                         "now".to_string()
                                     } else {
-                                        chrono::DateTime::<chrono::Utc>::from_timestamp_millis(next_ms)
+                                        from_unix_millis(next_ms)
                                             .map(|dt| {
-                                                dt.with_timezone(&chrono::Utc)
-                                                    .format("%a %H:%M")
-                                                    .to_string()
+                                                dt.to_offset(::time::UtcOffset::UTC)
+                                                    .format(::time::macros::format_description!("[weekday repr:short] [hour]:[minute]")).unwrap_or_default()
                                             })
                                             .unwrap_or_else(|| "unknown".to_string())
                                     };
@@ -1496,7 +1496,11 @@ impl TyphooNApp {
             .unwrap_or_else(|| PathBuf::from("."));
         let path = dir.join(format!(
             "sanity-report-{}.json",
-            chrono::Utc::now().format("%Y%m%d-%H%M%S")
+            ::time::OffsetDateTime::now_utc()
+                .format(::time::macros::format_description!(
+                    "[year][month][day]-[hour][minute][second]"
+                ))
+                .unwrap_or_default()
         ));
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {

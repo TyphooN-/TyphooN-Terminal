@@ -1,4 +1,7 @@
 use super::*;
+#[cfg(test)]
+use typhoon_engine::core::datetime::date_from_ymd;
+use typhoon_engine::core::datetime::parse_iso_date;
 
 // ─── application state ───────────────────────────────────────────────────────
 
@@ -49,12 +52,12 @@ pub(crate) struct UpcomingEarningsRow {
     pub(crate) symbol: String,
     pub(crate) company: String,
     pub(crate) date: String,
-    parsed_date: Option<chrono::NaiveDate>,
+    parsed_date: Option<::time::Date>,
 }
 
 impl UpcomingEarningsRow {
     pub(crate) fn from_raw(symbol: String, company: String, date: String) -> Self {
-        let parsed_date = chrono::NaiveDate::parse_from_str(&date, "%Y-%m-%d").ok();
+        let parsed_date = parse_iso_date(&date).ok();
         Self {
             symbol,
             company,
@@ -63,8 +66,8 @@ impl UpcomingEarningsRow {
         }
     }
 
-    pub(crate) fn days_from(&self, today: chrono::NaiveDate) -> Option<i64> {
-        self.parsed_date.map(|date| (date - today).num_days())
+    pub(crate) fn days_from(&self, today: ::time::Date) -> Option<i64> {
+        self.parsed_date.map(|date| (date - today).whole_days())
     }
 }
 
@@ -384,7 +387,7 @@ mod tests {
             "Invalid".to_string(),
             "unknown".to_string(),
         );
-        let today = chrono::NaiveDate::from_ymd_opt(2026, 7, 22).unwrap();
+        let today = date_from_ymd(2026, 7, 22).unwrap();
 
         assert_eq!(valid.days_from(today), Some(3));
         assert_eq!(invalid.days_from(today), None);

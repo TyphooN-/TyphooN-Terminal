@@ -457,7 +457,8 @@ impl TyphooNApp {
                         );
                         // Surface to the top-bar breach badge — trader cannot miss this.
                         self.alert_breach_count = self.alert_breach_count.saturating_add(1);
-                        self.alert_last_breach_ts = chrono::Utc::now().timestamp();
+                        self.alert_last_breach_ts =
+                            ::time::OffsetDateTime::now_utc().unix_timestamp();
                         self.alert_last_breach_msg = msg.clone();
                         // OS-level attention request: taskbar icon flashes, dock bounces on macOS,
                         // title bar flashes on Windows. No new crate dep — egui 0.34 supports this.
@@ -780,7 +781,11 @@ impl TyphooNApp {
                                 .and_then(|c| c.bars.last().map(|b| b.close))
                                 .unwrap_or(0.0);
                             self.journal_entries.push(JournalEntry {
-                                timestamp: chrono::Utc::now().format("%Y-%m-%d %H:%M").to_string(),
+                                timestamp: ::time::OffsetDateTime::now_utc()
+                                    .format(::time::macros::format_description!(
+                                        "[year]-[month]-[day] [hour]:[minute]"
+                                    ))
+                                    .unwrap_or_default(),
                                 symbol: sym,
                                 side: "BUY".to_string(),
                                 qty: 1.0,

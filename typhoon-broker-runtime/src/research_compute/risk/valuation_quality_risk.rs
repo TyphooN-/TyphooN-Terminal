@@ -11,7 +11,7 @@ pub(super) fn handle_valuation_quality_risk_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars: Vec<research::HistoricalPriceRow> =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -34,7 +34,7 @@ pub(super) fn handle_valuation_quality_risk_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let statements =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -58,7 +58,7 @@ pub(super) fn handle_valuation_quality_risk_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let (subject, peers, fcfy, peer_fcf_yields, sector) = if let Some(cache) =
                     shared_cache_broker.read().ok().and_then(|g| g.clone())
                 {
@@ -114,7 +114,7 @@ pub(super) fn handle_valuation_quality_risk_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let (ptfs, margins, acrl, lev) =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -146,7 +146,7 @@ pub(super) fn handle_valuation_quality_risk_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let (vole, beta, liq, shrt, altz) =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {

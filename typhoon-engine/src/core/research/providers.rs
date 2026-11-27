@@ -2,6 +2,7 @@ use super::{
     CompanyProfile, EarningRow, IpoEvent, PressRelease, RedditMentionSnapshot, RedditPost,
     SocialSentimentRow, StockTwitsMessage, StockTwitsSentimentSnapshot, Transcript, TranscriptMeta,
 };
+use crate::core::datetime::{TimestampExt, parse_rfc3339};
 
 pub async fn fetch_finnhub_profile(
     client: &reqwest::Client,
@@ -175,9 +176,9 @@ pub async fn fetch_finnhub_press(
     if token.is_empty() {
         return Err("Finnhub API key required".into());
     }
-    let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
-    let ninety_ago = (chrono::Utc::now() - chrono::Duration::days(90))
-        .format("%Y-%m-%d")
+    let today = ::time::OffsetDateTime::now_utc().date().to_string();
+    let ninety_ago = (::time::OffsetDateTime::now_utc() - ::time::SignedDuration::days(90))
+        .date()
         .to_string();
     let resp = client
         .get("https://finnhub.io/api/v1/press-releases")
@@ -221,9 +222,9 @@ pub async fn fetch_finnhub_social(
     if token.is_empty() {
         return Err("Finnhub API key required".into());
     }
-    let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
-    let month_ago = (chrono::Utc::now() - chrono::Duration::days(30))
-        .format("%Y-%m-%d")
+    let today = ::time::OffsetDateTime::now_utc().date().to_string();
+    let month_ago = (::time::OffsetDateTime::now_utc() - ::time::SignedDuration::days(30))
+        .date()
         .to_string();
     let resp = client
         .get("https://finnhub.io/api/v1/stock/social-sentiment")
@@ -301,7 +302,7 @@ pub fn parse_stocktwits_symbol_stream(
     let messages = v["messages"]
         .as_array()
         .ok_or_else(|| "StockTwits parse: missing messages array".to_string())?;
-    let now = chrono::Utc::now();
+    let now = ::time::OffsetDateTime::now_utc();
     let mut snapshot = StockTwitsSentimentSnapshot {
         symbol: symbol.trim().to_uppercase(),
         fetched_at: now.to_rfc3339(),
@@ -319,10 +320,8 @@ pub fn parse_stocktwits_symbol_stream(
             _ => snapshot.neutral += 1,
         }
         let created_at = msg["created_at"].as_str().unwrap_or("").to_string();
-        if let Ok(ts) = chrono::DateTime::parse_from_rfc3339(&created_at) {
-            if now.signed_duration_since(ts.with_timezone(&chrono::Utc))
-                <= chrono::Duration::hours(24)
-            {
+        if let Ok(ts) = parse_rfc3339(&created_at) {
+            if now - ts <= ::time::SignedDuration::hours(24) {
                 snapshot.velocity_24h += 1;
             }
         }
@@ -401,7 +400,7 @@ pub fn parse_reddit_search(symbol: &str, payload: &str) -> Result<RedditMentionS
         .ok_or_else(|| "Reddit parse: missing data.children".to_string())?;
     let mut snapshot = RedditMentionSnapshot {
         symbol: symbol.trim().to_uppercase(),
-        fetched_at: chrono::Utc::now().to_rfc3339(),
+        fetched_at: ::time::OffsetDateTime::now_utc().to_rfc3339(),
         ..Default::default()
     };
     let mut posts: Vec<RedditPost> = Vec::new();

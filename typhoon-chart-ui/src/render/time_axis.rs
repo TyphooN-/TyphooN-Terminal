@@ -1,4 +1,5 @@
 use super::*;
+use typhoon_engine::core::datetime::{date_from_ymd, from_unix_millis, utc_wall_time};
 
 pub fn format_price(p: f64) -> String {
     if p == 0.0 {
@@ -139,27 +140,25 @@ pub(super) fn chart_source_trades_weekends(primary_source: &str, symbol: &str) -
 pub(super) fn nth_weekday_of_month_utc_day(
     year: i32,
     month: u32,
-    weekday: chrono::Weekday,
+    weekday: ::time::Weekday,
     nth: u32,
 ) -> u32 {
-    use chrono::{Datelike, NaiveDate};
-    let first = NaiveDate::from_ymd_opt(year, month, 1).expect("valid month");
-    let first_idx = first.weekday().num_days_from_sunday() as i32;
-    let target_idx = weekday.num_days_from_sunday() as i32;
+    let first = date_from_ymd(year, month, 1).expect("valid month");
+    let first_idx = first.weekday().number_days_from_sunday() as i32;
+    let target_idx = weekday.number_days_from_sunday() as i32;
     let delta = (target_idx - first_idx).rem_euclid(7) as u32;
     1 + delta + (nth.saturating_sub(1) * 7)
 }
 
-pub(super) fn us_eastern_offset_seconds(utc: chrono::DateTime<chrono::Utc>) -> i64 {
-    use chrono::{Datelike, Timelike};
+pub(super) fn us_eastern_offset_seconds(utc: ::time::OffsetDateTime) -> i64 {
     let year = utc.year();
-    let dst_start_day = nth_weekday_of_month_utc_day(year, 3, chrono::Weekday::Sun, 2);
-    let dst_end_day = nth_weekday_of_month_utc_day(year, 11, chrono::Weekday::Sun, 1);
+    let dst_start_day = nth_weekday_of_month_utc_day(year, 3, ::time::Weekday::Sunday, 2);
+    let dst_end_day = nth_weekday_of_month_utc_day(year, 11, ::time::Weekday::Sunday, 1);
     let ordinal = utc.ordinal();
-    let start = chrono::NaiveDate::from_ymd_opt(year, 3, dst_start_day)
+    let start = date_from_ymd(year, 3, dst_start_day)
         .expect("valid DST start")
         .ordinal();
-    let end = chrono::NaiveDate::from_ymd_opt(year, 11, dst_end_day)
+    let end = date_from_ymd(year, 11, dst_end_day)
         .expect("valid DST end")
         .ordinal();
     let hour = utc.hour();
@@ -181,18 +180,17 @@ pub(super) fn us_eastern_offset_seconds(utc: chrono::DateTime<chrono::Utc>) -> i
 }
 
 pub(super) fn us_equity_weekend_closed_at_ms(now_ms: i64) -> bool {
-    use chrono::{Datelike, TimeZone, Timelike};
-    let Some(now_utc) = chrono::Utc.timestamp_millis_opt(now_ms).single() else {
+    let Some(now_utc) = from_unix_millis(now_ms) else {
         return false;
     };
-    let now_et =
-        now_utc.naive_utc() + chrono::Duration::seconds(us_eastern_offset_seconds(now_utc));
+    let now_et = utc_wall_time(now_utc)
+        + ::time::SignedDuration::seconds(us_eastern_offset_seconds(now_utc));
     let minute_of_day = now_et.hour() as i64 * 60 + now_et.minute() as i64;
     const WEEKEND_CLOSE: i64 = 20 * 60;
     match now_et.weekday() {
-        chrono::Weekday::Fri => minute_of_day >= WEEKEND_CLOSE,
-        chrono::Weekday::Sat => true,
-        chrono::Weekday::Sun => minute_of_day < WEEKEND_CLOSE,
+        ::time::Weekday::Friday => minute_of_day >= WEEKEND_CLOSE,
+        ::time::Weekday::Saturday => true,
+        ::time::Weekday::Sunday => minute_of_day < WEEKEND_CLOSE,
         _ => false,
     }
 }
@@ -259,25 +257,31 @@ pub(super) fn format_candle_countdown(remaining_ms: i64) -> String {
     }
 }
 
+fn short_month(month: ::time::Month) -> &'static str {
+    const NAMES: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    NAMES[usize::from(u8::from(month) - 1)]
+}
+
 /// Buffer-reusing variant of format_ts — writes into caller's String to avoid heap alloc per call.
 pub fn format_ts_buf(ts_ms: i64, tf: Timeframe, buf: &mut String) {
-    use chrono::TimeZone;
     buf.clear();
-    let dt = chrono::Utc
-        .timestamp_millis_opt(ts_ms)
-        .single()
-        .unwrap_or_default();
+    let dt = from_unix_millis(ts_ms).unwrap_or(::time::OffsetDateTime::UNIX_EPOCH);
     use std::fmt::Write;
-    match tf {
-        Timeframe::MN1 => {
-            write!(buf, "{}", dt.format("%b %Y")).ok();
-        }
-        Timeframe::W1 | Timeframe::D1 => {
-            write!(buf, "{}", dt.format("%d %b'%y")).ok();
-        }
-        _ => {
-            write!(buf, "{}", dt.format("%d %b'%y %H:%M")).ok();
-        }
+    let month = short_month(dt.month());
+    let day = dt.day();
+    let year = dt.year();
+    let yy = year.rem_euclid(100);
+    let _ = match tf {
+        Timeframe::MN1 => write!(buf, "{month} {year:04}"),
+        Timeframe::W1 | Timeframe::D1 => write!(buf, "{day:02} {month}'{yy:02}"),
+        _ => write!(
+            buf,
+            "{day:02} {month}'{yy:02} {:02}:{:02}",
+            dt.hour(),
+            dt.minute()
+        ),
     };
 }
 
@@ -324,7 +328,6 @@ pub(super) fn draw_intraday_time_axis(
     grid_stroke: egui::Stroke,
     label_buf: &mut String,
 ) {
-    use chrono::{Datelike, TimeZone, Timelike};
     use std::fmt::Write;
     const MIN_GAP_PX: f32 = 64.0;
 
@@ -337,7 +340,7 @@ pub(super) fn draw_intraday_time_axis(
     }
     let font = egui::FontId::monospace(9.0);
     let mut last_label_x = f32::NEG_INFINITY;
-    let mut last_label_date: Option<chrono::NaiveDate> = None;
+    let mut last_label_date: Option<::time::Date> = None;
     let mut prev_bucket: Option<i64> = None;
 
     for (rel_idx, bar) in bars.iter().enumerate() {
@@ -355,11 +358,8 @@ pub(super) fn draw_intraday_time_axis(
         if x - last_label_x < MIN_GAP_PX {
             continue;
         }
-        let dt = chrono::Utc
-            .timestamp_millis_opt(bar.ts_ms)
-            .single()
-            .unwrap_or_default();
-        let date = dt.date_naive();
+        let dt = from_unix_millis(bar.ts_ms).unwrap_or(::time::OffsetDateTime::UNIX_EPOCH);
+        let date = dt.date();
         let first_label = last_label_date.is_none();
         let new_day = last_label_date != Some(date);
         let new_year = last_label_date
@@ -369,9 +369,15 @@ pub(super) fn draw_intraday_time_axis(
         label_buf.clear();
         if first_label || new_year {
             // First tick / year rollover: anchor with the year for context.
-            let _ = write!(label_buf, "{}", dt.format("%d %b'%y"));
+            let _ = write!(
+                label_buf,
+                "{:02} {}'{:02}",
+                date.day(),
+                short_month(date.month()),
+                date.year().rem_euclid(100)
+            );
         } else if new_day {
-            let _ = write!(label_buf, "{}", dt.format("%d %b"));
+            let _ = write!(label_buf, "{:02} {}", date.day(), short_month(date.month()));
         } else {
             let _ = write!(label_buf, "{:02}:{:02}", dt.hour(), dt.minute());
         }

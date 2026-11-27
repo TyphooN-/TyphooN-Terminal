@@ -12,7 +12,7 @@
 //! - The host is on AC power (best-effort; non-Linux assumes AC).
 //! - At least the configured row threshold is below the target zstd level.
 
-use chrono::{Datelike, Timelike};
+use typhoon_engine::core::datetime::TimestampExt;
 
 /// Target zstd level for periodic compaction.
 pub const TARGET_LEVEL: i32 = 22;
@@ -205,16 +205,16 @@ pub fn evaluate_gate(inputs: &GateInputs) -> GateDecision {
 }
 
 pub fn next_eligible_time_ms(schedule: Schedule, last_run_ms: i64) -> i64 {
-    next_eligible_time_ms_at(schedule, last_run_ms, chrono::Utc::now())
+    next_eligible_time_ms_at(schedule, last_run_ms, ::time::OffsetDateTime::now_utc())
 }
 
 fn next_eligible_time_ms_at(
     schedule: Schedule,
     last_run_ms: i64,
-    now: chrono::DateTime<chrono::Utc>,
+    now: ::time::OffsetDateTime,
 ) -> i64 {
     let schedule = schedule.sanitized();
-    let now_ms = now.timestamp_millis();
+    let now_ms = now.unix_millis();
     let cadence_ready_ms = if last_run_ms > 0 {
         last_run_ms.saturating_add(schedule.cadence_days * 86_400_000)
     } else {
@@ -222,20 +222,26 @@ fn next_eligible_time_ms_at(
     };
     let weekday_gated = schedule.cadence_days >= 7;
 
+    let (weekday, hour) = (
+        u32::from(now.weekday().number_days_from_sunday()),
+        u32::from(now.hour()),
+    );
     if now_ms >= cadence_ready_ms
-        && (!weekday_gated || now.weekday().num_days_from_sunday() == schedule.window_weekday)
-        && now.hour() >= schedule.window_hour_start
-        && now.hour() < schedule.window_hour_end
+        && (!weekday_gated || weekday == schedule.window_weekday)
+        && hour >= schedule.window_hour_start
+        && hour < schedule.window_hour_end
     {
         return now_ms;
     }
 
-    let today = now.date_naive();
+    let today = now.date();
     for day_offset in 0..=370 {
-        let Some(date) = today.checked_add_signed(chrono::Duration::days(day_offset)) else {
+        let Some(date) = today.checked_add(::time::SignedDuration::days(day_offset)) else {
             continue;
         };
-        if weekday_gated && date.weekday().num_days_from_sunday() != schedule.window_weekday {
+        if weekday_gated
+            && u32::from(date.weekday().number_days_from_sunday()) != schedule.window_weekday
+        {
             continue;
         }
         let Some(window_start_ms) = utc_window_boundary_ms(date, schedule.window_hour_start) else {
@@ -253,13 +259,18 @@ fn next_eligible_time_ms_at(
     now_ms.max(cadence_ready_ms)
 }
 
-fn utc_window_boundary_ms(date: chrono::NaiveDate, hour: u32) -> Option<i64> {
+fn utc_window_boundary_ms(date: ::time::Date, hour: u32) -> Option<i64> {
     let (date, hour) = if hour >= 24 {
-        (date.checked_add_signed(chrono::Duration::days(1))?, 0)
+        (date.checked_add(::time::SignedDuration::days(1))?, 0)
     } else {
         (date, hour)
     };
-    Some(date.and_hms_opt(hour, 0, 0)?.and_utc().timestamp_millis())
+    Some(
+        date.with_hms(u8::try_from(hour).ok()?, 0, 0)
+            .ok()?
+            .assume_utc()
+            .unix_millis(),
+    )
 }
 
 pub fn weekday_label(weekday: u32) -> &'static str {
@@ -404,14 +415,16 @@ fn on_ac_power_windows() -> bool {
 
 /// Compute (weekday, hour) for the current moment using UTC.
 pub fn local_weekday_hour_now() -> (u32, u32) {
-    let now = chrono::Utc::now();
-    (now.weekday().num_days_from_sunday(), now.hour())
+    let now = ::time::OffsetDateTime::now_utc();
+    (
+        u32::from(now.weekday().number_days_from_sunday()),
+        u32::from(now.hour()),
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
 
     fn base() -> GateInputs {
         GateInputs {
@@ -546,26 +559,21 @@ mod tests {
         assert_eq!(s.uncompacted_threshold, 1);
     }
 
-    fn utc_dt(
-        year: i32,
-        month: u32,
-        day: u32,
-        hour: u32,
-        min: u32,
-    ) -> chrono::DateTime<chrono::Utc> {
-        chrono::Utc
-            .with_ymd_and_hms(year, month, day, hour, min, 0)
-            .single()
-            .expect("test UTC datetime should exist")
+    fn utc_dt(year: i32, month: u32, day: u32, hour: u32, min: u32) -> ::time::OffsetDateTime {
+        typhoon_engine::core::datetime::date_from_ymd(year, month, day)
+            .expect("test date should exist")
+            .with_hms(hour.try_into().unwrap(), min.try_into().unwrap(), 0)
+            .expect("test time should exist")
+            .assume_utc()
     }
 
     #[test]
     fn next_eligible_can_be_inside_current_window_after_cadence_wait() {
         let schedule = Schedule::default();
         let now = utc_dt(2026, 5, 3, DEFAULT_WINDOW_HOUR_START, 0);
-        let last_run_ms = now.timestamp_millis() - schedule.cadence_days * 86_400_000 + 30 * 60_000;
+        let last_run_ms = now.unix_millis() - schedule.cadence_days * 86_400_000 + 30 * 60_000;
         let next = next_eligible_time_ms_at(schedule, last_run_ms, now);
-        assert_eq!(next, now.timestamp_millis() + 30 * 60_000);
+        assert_eq!(next, now.unix_millis() + 30 * 60_000);
     }
 
     #[test]
@@ -575,9 +583,8 @@ mod tests {
             ..Schedule::default()
         };
         let now = utc_dt(2026, 5, 3, DEFAULT_WINDOW_HOUR_START, 0);
-        let last_run_ms =
-            now.timestamp_millis() - schedule.cadence_days * 86_400_000 + 2 * 60 * 60_000;
+        let last_run_ms = now.unix_millis() - schedule.cadence_days * 86_400_000 + 2 * 60 * 60_000;
         let next = next_eligible_time_ms_at(schedule, last_run_ms, now);
-        assert!(next >= now.timestamp_millis() + 6 * 86_400_000);
+        assert!(next >= now.unix_millis() + 6 * 86_400_000);
     }
 }

@@ -129,7 +129,7 @@ impl DataSourceManager {
 
     /// Record a successful data delivery from a source.
     pub fn mark_success(&mut self, source_id: &str) {
-        let now = chrono::Utc::now().timestamp();
+        let now = ::time::OffsetDateTime::now_utc().unix_timestamp();
         if self.sources_by_id.is_empty() {
             self.rebuild_sources_index();
         }
@@ -155,7 +155,7 @@ impl DataSourceManager {
 
     /// Update health status based on timeouts. Call periodically (e.g. every 60s).
     pub fn update_health(&mut self) {
-        let now = chrono::Utc::now().timestamp();
+        let now = ::time::OffsetDateTime::now_utc().unix_timestamp();
         let timeout = self.health_timeout_secs;
         for s in &mut self.sources {
             if s.last_success_ts > 0 && now - s.last_success_ts > timeout {
@@ -415,7 +415,7 @@ mod tests {
     fn health_timeout_marks_stale_sources() {
         let mut mgr = DataSourceManager::default();
         mgr.health_timeout_secs = 1; // 1 second timeout for test
-        mgr.sources[0].last_success_ts = chrono::Utc::now().timestamp() - 10; // 10s ago
+        mgr.sources[0].last_success_ts = ::time::OffsetDateTime::now_utc().unix_timestamp() - 10; // 10s ago
         mgr.update_health();
         assert!(!mgr.sources[0].healthy); // should be marked unhealthy
     }

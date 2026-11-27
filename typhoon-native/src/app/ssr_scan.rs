@@ -23,8 +23,8 @@ impl TyphooNApp {
     /// regulatory refresh re-reads the table each cycle, so chart-header and
     /// watchlist badges pick new flags up without extra plumbing.
     pub(super) fn tick_ssr_scan(&mut self) {
-        let now_utc = chrono::Utc::now();
-        let now_s = now_utc.timestamp();
+        let now_utc = ::time::OffsetDateTime::now_utc();
+        let now_s = now_utc.unix_timestamp();
         if now_s - self.last_ssr_scan_s < 30 {
             return;
         }
@@ -32,9 +32,7 @@ impl TyphooNApp {
         let Some(cache) = self.cache.clone() else {
             return;
         };
-        let today = typhoon_engine::core::market_session::us_eastern_date(now_utc)
-            .format("%Y-%m-%d")
-            .to_string();
+        let today = typhoon_engine::core::market_session::us_eastern_date(now_utc).to_string();
         let run_purge = self.ssr_purge_done_for != today;
 
         // Trigger detection only makes sense while US equities can trade.

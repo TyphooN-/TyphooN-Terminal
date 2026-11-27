@@ -1,4 +1,4 @@
-use super::*;
+use typhoon_engine::core::datetime::{TimestampExt, from_unix_millis};
 
 /// Extract the bare symbol from a cache key. Accepts canonical 3-part
 /// `source:SYM:TF`, legacy 2-part `SYM:TF`, or bare `SYM`. Used by load
@@ -204,26 +204,30 @@ pub(crate) fn chart_bar_last_valid_ts(raw: &[(i64, f64, f64, f64, f64, f64)]) ->
 
 pub(crate) fn chart_merge_bucket_ts(timeframe: &str, ts: i64) -> i64 {
     match timeframe {
-        "1Month" => chrono::DateTime::from_timestamp_millis(ts)
+        "1Month" => from_unix_millis(ts)
             .and_then(|dt| {
-                chrono::NaiveDate::from_ymd_opt(dt.year(), dt.month(), 1)
-                    .and_then(|d| d.and_hms_opt(0, 0, 0))
+                ::time::Date::from_calendar_date(dt.year(), dt.month(), 1)
+                    .ok()
+                    .and_then(|d| d.with_hms(0, 0, 0).ok())
             })
-            .map(|ndt| ndt.and_utc().timestamp_millis())
+            .map(|ndt| ndt.assume_utc().unix_millis())
             .unwrap_or(ts),
-        "1Week" => chrono::DateTime::from_timestamp_millis(ts)
+        "1Week" => from_unix_millis(ts)
             .and_then(|dt| {
-                let days_since_mon = dt.weekday().num_days_from_monday() as i64;
-                (dt.date_naive() - chrono::Duration::days(days_since_mon)).and_hms_opt(0, 0, 0)
+                let days_since_mon = dt.weekday().number_days_from_monday() as i64;
+                (dt.date() - ::time::SignedDuration::days(days_since_mon))
+                    .with_hms(0, 0, 0)
+                    .ok()
             })
-            .map(|ndt| ndt.and_utc().timestamp_millis())
+            .map(|ndt| ndt.assume_utc().unix_millis())
             .unwrap_or(ts),
-        "1Day" => chrono::DateTime::from_timestamp_millis(ts)
+        "1Day" => from_unix_millis(ts)
             .and_then(|dt| {
-                chrono::NaiveDate::from_ymd_opt(dt.year(), dt.month(), dt.day())
-                    .and_then(|d| d.and_hms_opt(0, 0, 0))
+                ::time::Date::from_calendar_date(dt.year(), dt.month(), dt.day())
+                    .ok()
+                    .and_then(|d| d.with_hms(0, 0, 0).ok())
             })
-            .map(|ndt| ndt.and_utc().timestamp_millis())
+            .map(|ndt| ndt.assume_utc().unix_millis())
             .unwrap_or(ts),
         "4Hour" => ts / (4 * 3_600_000) * (4 * 3_600_000),
         "1Hour" => ts / 3_600_000 * 3_600_000,

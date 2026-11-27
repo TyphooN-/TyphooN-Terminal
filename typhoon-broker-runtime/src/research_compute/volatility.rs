@@ -14,7 +14,7 @@ pub(super) fn handle_volatility_compute(
             use typhoon_engine::core::research;
             let msg_tx = broker_msg_tx_clone.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let history: Vec<research::IvolObservation> =
                     serde_json::from_str(&history_json).unwrap_or_default();
                 let snap =

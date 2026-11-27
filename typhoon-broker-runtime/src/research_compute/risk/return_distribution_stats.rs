@@ -11,7 +11,7 @@ pub(super) fn handle_return_distribution_stat_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -34,7 +34,7 @@ pub(super) fn handle_return_distribution_stat_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -57,7 +57,7 @@ pub(super) fn handle_return_distribution_stat_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -80,7 +80,7 @@ pub(super) fn handle_return_distribution_stat_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -103,7 +103,7 @@ pub(super) fn handle_return_distribution_stat_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -127,7 +127,7 @@ pub(super) fn handle_return_distribution_stat_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -150,7 +150,7 @@ pub(super) fn handle_return_distribution_stat_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -173,7 +173,7 @@ pub(super) fn handle_return_distribution_stat_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -196,7 +196,7 @@ pub(super) fn handle_return_distribution_stat_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -219,7 +219,7 @@ pub(super) fn handle_return_distribution_stat_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -243,7 +243,7 @@ pub(super) fn handle_return_distribution_stat_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -266,7 +266,7 @@ pub(super) fn handle_return_distribution_stat_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -289,7 +289,7 @@ pub(super) fn handle_return_distribution_stat_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -312,7 +312,7 @@ pub(super) fn handle_return_distribution_stat_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -335,7 +335,7 @@ pub(super) fn handle_return_distribution_stat_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -359,7 +359,7 @@ pub(super) fn handle_return_distribution_stat_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -382,7 +382,7 @@ pub(super) fn handle_return_distribution_stat_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -405,7 +405,7 @@ pub(super) fn handle_return_distribution_stat_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -428,7 +428,7 @@ pub(super) fn handle_return_distribution_stat_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -451,7 +451,7 @@ pub(super) fn handle_return_distribution_stat_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -475,7 +475,7 @@ pub(super) fn handle_return_distribution_stat_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -498,7 +498,7 @@ pub(super) fn handle_return_distribution_stat_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -521,7 +521,7 @@ pub(super) fn handle_return_distribution_stat_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -544,7 +544,7 @@ pub(super) fn handle_return_distribution_stat_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -567,7 +567,7 @@ pub(super) fn handle_return_distribution_stat_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -591,7 +591,7 @@ pub(super) fn handle_return_distribution_stat_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -614,7 +614,7 @@ pub(super) fn handle_return_distribution_stat_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -637,7 +637,7 @@ pub(super) fn handle_return_distribution_stat_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -660,7 +660,7 @@ pub(super) fn handle_return_distribution_stat_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -683,7 +683,7 @@ pub(super) fn handle_return_distribution_stat_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {

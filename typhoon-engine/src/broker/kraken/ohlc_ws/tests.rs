@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::datetime::{TimestampExt, parse_rfc3339};
 
 #[test]
 fn build_subscribe_frames_batches_at_250() {
@@ -108,9 +109,9 @@ fn parse_ohlc_message_handles_snapshot_with_multiple_bars() {
     assert_eq!(bars[0].vwap, Some(50025.0));
     assert_eq!(bars[0].trades, 25);
     // 2026-05-23T19:00:00Z → ms since epoch (matches chrono parsing).
-    let expected_ms = chrono::DateTime::parse_from_rfc3339("2026-05-23T19:00:00.000000Z")
+    let expected_ms = parse_rfc3339("2026-05-23T19:00:00.000000Z")
         .unwrap()
-        .timestamp_millis();
+        .unix_millis();
     assert_eq!(bars[0].interval_begin_ms, expected_ms);
     assert_eq!(bars[1].symbol, "ETH/USD");
     assert!(bars[1].vwap.is_none()); // missing vwap → None
@@ -321,8 +322,8 @@ fn kraken_ws_bar_to_json_matches_cache_shape() {
     // Cache merger keys by RFC-3339 timestamp — must round-trip through
     // chrono parse without losing the bar.
     let ts = json["timestamp"].as_str().expect("timestamp string");
-    let parsed = chrono::DateTime::parse_from_rfc3339(ts).expect("parseable");
-    assert_eq!(parsed.timestamp_millis(), 1_700_000_000_000);
+    let parsed = parse_rfc3339(ts).expect("parseable");
+    assert_eq!(parsed.unix_millis(), 1_700_000_000_000);
 }
 
 #[test]

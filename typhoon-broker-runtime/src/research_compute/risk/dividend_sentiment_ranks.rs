@@ -11,7 +11,7 @@ pub(super) fn handle_dividend_sentiment_rank_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let surprises =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -35,7 +35,7 @@ pub(super) fn handle_dividend_sentiment_rank_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let (subject, peers, sector) = if let Some(cache) =
                     shared_cache_broker.read().ok().and_then(|g| g.clone())
                 {
@@ -85,7 +85,7 @@ pub(super) fn handle_dividend_sentiment_rank_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let (subject, peers, sector) = if let Some(cache) =
                     shared_cache_broker.read().ok().and_then(|g| g.clone())
                 {
@@ -135,7 +135,7 @@ pub(super) fn handle_dividend_sentiment_rank_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let (subject, peers, sector) = if let Some(cache) =
                     shared_cache_broker.read().ok().and_then(|g| g.clone())
                 {
@@ -184,7 +184,7 @@ pub(super) fn handle_dividend_sentiment_rank_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -207,7 +207,7 @@ pub(super) fn handle_dividend_sentiment_rank_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -231,7 +231,7 @@ pub(super) fn handle_dividend_sentiment_rank_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let (subject_yield, peers, sector) = if let Some(cache) =
                     shared_cache_broker.read().ok().and_then(|g| g.clone())
                 {
@@ -276,7 +276,7 @@ pub(super) fn handle_dividend_sentiment_rank_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let (subject_short, peers, sector) = if let Some(cache) =
                     shared_cache_broker.read().ok().and_then(|g| g.clone())
                 {
@@ -321,7 +321,7 @@ pub(super) fn handle_dividend_sentiment_rank_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let (subject_history, peers, sector) = if let Some(cache) =
                     shared_cache_broker.read().ok().and_then(|g| g.clone())
                 {
@@ -375,7 +375,7 @@ pub(super) fn handle_dividend_sentiment_rank_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let (subject_shares_outstanding, subject_trades, peers, sector) =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {

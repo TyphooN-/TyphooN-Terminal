@@ -16,6 +16,7 @@
 //! parsing into typed [`KrakenWsOhlcBar`]. The connection driver lives in
 //! `connection.rs` alongside the reconnect / heartbeat logic.
 
+use crate::core::datetime::{TimestampExt, from_unix_millis, parse_rfc3339};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -280,9 +281,9 @@ pub fn parse_ohlc_message_with_snapshot_policy(
 /// into epoch milliseconds. Returns `None` for unparseable strings rather
 /// than panicking on malformed feed data.
 fn parse_rfc3339_to_ms(s: &str) -> Option<i64> {
-    chrono::DateTime::parse_from_rfc3339(s)
+    parse_rfc3339(s)
         .ok()
-        .map(|dt| dt.with_timezone(&chrono::Utc).timestamp_millis())
+        .map(|dt| dt.to_offset(::time::UtcOffset::UTC).unix_millis())
 }
 
 /// `true` once the bar's bucket has ended in wall-clock terms — i.e.
@@ -328,8 +329,8 @@ pub fn kraken_ws_interval_to_tf_label(interval_min: u32) -> Option<&'static str>
 /// looks for (`timestamp` as RFC-3339 + numeric OHLCV), so writes from the
 /// WS path are indistinguishable from REST-fetched bars on read.
 pub fn kraken_ws_bar_to_json(bar: &KrakenWsOhlcBar) -> serde_json::Value {
-    let ts_rfc3339 = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(bar.interval_begin_ms)
-        .map(|dt| dt.to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
+    let ts_rfc3339 = from_unix_millis(bar.interval_begin_ms)
+        .map(|dt| dt.to_rfc3339_seconds_z())
         .unwrap_or_default();
     serde_json::json!({
         "timestamp": ts_rfc3339,

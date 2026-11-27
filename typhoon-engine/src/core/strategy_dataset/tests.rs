@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::datetime::TimestampExt;
 use std::collections::BTreeSet;
 
 // ── Helpers ────────────────────────────────────────────────────────
@@ -601,6 +602,76 @@ fn qa_accepts_weekend_bars_under_continuous_policy() {
     assert!(!report.has_errors());
 }
 
+/// The weekend weekday is persisted text: it is hashed into the QA report and
+/// sealed into `manifest_id`. The digests below were produced by the
+/// pre-migration (chrono, e8d9fc57) implementation over these exact bars, so a
+/// manifest stored before the migration must still verify unchanged.
+#[test]
+fn qa_weekend_text_hash_and_seal_match_pre_migration_artifacts() {
+    let bars = vec![
+        bar("2024-01-05T00:00:00Z", 10.0, 11.0, 9.5, 10.5, 100.0), // Friday
+        bar("2024-01-06T00:00:00Z", 10.0, 11.0, 9.5, 10.5, 100.0), // Saturday
+        bar("2024-01-07T00:00:00Z", 10.0, 11.0, 9.5, 10.5, 100.0), // Sunday
+        bar("2024-01-08T00:00:00Z", 10.0, 11.0, 9.5, 10.5, 100.0), // Monday
+    ];
+    // (calendar, dataset_id, qa_report_hash, manifest_id) as recorded by e8d9fc57.
+    let legacy = [
+        (
+            CalendarPolicy::WeekdaysOnly,
+            "fca5b6dc447fbdfd664293629bac01ba539e9ec939904f6f06d6e14f314000de",
+            "62db25fe9e9c3bff60affa19779a5cbfc2c63efd815d9942afe1c9d8b5333a8f",
+            "a77d2510dbd56873d2de210a8c75f6b2e2852f66f458f2fb3f8a93f32e73d447",
+        ),
+        (
+            CalendarPolicy::UsEquityRegular,
+            "eb54fc9c6ad33bed4370b30265e2203fe5392568d1167decf4dd63f45c235260",
+            "ec508d0447ba7c61d11ccda274b1b33a3327144f3570557c0b00b253c10d5ef5",
+            "02f65457ff79c641b4f909172b889932729b93ac754a3b042f98eb1a3daa90b0",
+        ),
+    ];
+
+    for (calendar, dataset_id, qa_report_hash, manifest_id) in legacy {
+        let input = DatasetManifestInput {
+            calendar,
+            ..input()
+        };
+        let (built, report) =
+            DatasetManifest::build_with_qa(&input, &bars).expect("manifest builds");
+
+        let weekend: Vec<(Option<usize>, &str)> = report
+            .findings
+            .iter()
+            .filter_map(|f| match &f.issue {
+                DatasetQaIssue::UnexpectedWeekendBar { weekday } => {
+                    Some((f.bar_index, weekday.as_str()))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            weekend,
+            [(Some(1), "Sat"), (Some(2), "Sun")],
+            "{calendar:?}"
+        );
+        assert_eq!(report.report_hash(), qa_report_hash, "{calendar:?}");
+
+        // A manifest stored before the migration: same inputs, legacy digests.
+        let stored = DatasetManifest {
+            dataset_id: dataset_id.to_string(),
+            qa_report_hash: qa_report_hash.to_string(),
+            manifest_id: manifest_id.to_string(),
+            ..built.clone()
+        };
+        assert_eq!(built, stored, "{calendar:?}");
+        stored
+            .verify(&bars)
+            .expect("a pre-migration manifest still verifies");
+        stored
+            .verify_qa_report(&report)
+            .expect("a pre-migration QA report hash still matches");
+    }
+}
+
 // ── QA: gap detection honesty ──────────────────────────────────────
 
 #[test]
@@ -744,14 +815,14 @@ fn manifest_runs_qa_with_its_own_recorded_policy() {
 /// relative move is identical, so the robust spike band collapses onto the
 /// policy's absolute floor and any seeded defect stands out.
 fn clean_daily_bars(count: usize) -> Vec<Bar> {
-    let start = chrono::DateTime::from_timestamp(1_704_067_200, 0).expect("2024-01-01T00:00:00Z");
+    let start =
+        ::time::OffsetDateTime::from_unix_timestamp(1_704_067_200).expect("2024-01-01T00:00:00Z");
     let mut close = 100.0_f64;
     let mut bars = Vec::with_capacity(count);
     for index in 0..count {
         let open = close;
         close = open * 1.005;
-        let timestamp = (start + chrono::Duration::days(index as i64))
-            .to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+        let timestamp = (start + ::time::SignedDuration::days(index as i64)).to_rfc3339_seconds_z();
         bars.push(bar(
             &timestamp,
             open,
@@ -967,7 +1038,7 @@ fn qa_detects_every_seeded_defect_class() {
 #[test]
 fn qa_does_not_flag_ordinary_volatility_as_a_spike() {
     // ±3 % alternating moves: real volatility, well under the policy floor.
-    let start = chrono::DateTime::from_timestamp(1_704_067_200, 0).expect("epoch");
+    let start = ::time::OffsetDateTime::from_unix_timestamp(1_704_067_200).expect("epoch");
     let mut bars = Vec::new();
     let mut close = 100.0_f64;
     for index in 0..40 {
@@ -977,8 +1048,7 @@ fn qa_does_not_flag_ordinary_volatility_as_a_spike() {
         } else {
             open / 1.03
         };
-        let timestamp = (start + chrono::Duration::days(index))
-            .to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+        let timestamp = (start + ::time::SignedDuration::days(index)).to_rfc3339_seconds_z();
         bars.push(bar(
             &timestamp,
             open,

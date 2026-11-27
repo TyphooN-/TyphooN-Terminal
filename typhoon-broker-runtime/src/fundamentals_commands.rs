@@ -1,6 +1,6 @@
 use std::sync::Arc;
+use typhoon_engine::core::datetime::TimestampExt;
 
-use chrono::Datelike;
 use typhoon_engine::broker::alpaca::AlpacaBroker;
 use typhoon_engine::broker::protocol::{
     BrokerCmd, BrokerMsg, is_fundamentals_provider_coverage_gap,
@@ -110,15 +110,15 @@ pub async fn handle_fundamentals_command(
                                 // Use 72h over weekends (Sat/Sun) because US equity filings
                                 // are extremely rare outside business days.
                                 let skip_hours: i64 = {
-                                    let wd = chrono::Utc::now().weekday();
-                                    if wd == chrono::Weekday::Sat || wd == chrono::Weekday::Sun {
+                                    let wd = ::time::OffsetDateTime::now_utc().weekday();
+                                    if wd == ::time::Weekday::Saturday || wd == ::time::Weekday::Sunday {
                                         72
                                     } else {
                                         24
                                     }
                                 };
-                                let cutoff = (chrono::Utc::now() - chrono::Duration::hours(skip_hours))
-                                    .format("%Y-%m-%dT%H:%M:%SZ").to_string();
+                                let cutoff = (::time::OffsetDateTime::now_utc() - ::time::SignedDuration::hours(skip_hours))
+                                    .to_rfc3339_seconds_z();
                                 let mut ok = 0usize;
                                 let mut fail = 0usize;
                                 let mut skipped = 0usize;

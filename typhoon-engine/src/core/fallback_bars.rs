@@ -5,6 +5,7 @@
 //! are only queued by explicit Settings → Backfill providers toggles.
 
 use crate::core::cache::SqliteCache;
+use crate::core::datetime::{TimestampExt, from_unix_millis};
 
 const STANDARD_SYNC_TIMEFRAMES: [(&str, &str); 9] = [
     ("M1", "1Min"),
@@ -79,7 +80,7 @@ fn fallback_bars_to_cache_json(bars: &[FallbackBar]) -> Result<String, String> {
         .iter()
         .filter(|bar| valid_bar(bar))
         .filter_map(|bar| {
-            let ts = chrono::DateTime::from_timestamp_millis(bar.ts_ms)?.to_rfc3339();
+            let ts = from_unix_millis(bar.ts_ms)?.to_rfc3339();
             Some(serde_json::json!({
                 "timestamp": ts,
                 "open": bar.open,
@@ -201,7 +202,9 @@ async fn _fetch_yahoo_chart_bars_internal(
             "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range={range}&interval={interval}&events=history&includePrePost=false"
         ),
         YahooChartWindow::PeriodFromUnixEpoch => {
-            let period2 = chrono::Utc::now().timestamp().saturating_add(86_400);
+            let period2 = ::time::OffsetDateTime::now_utc()
+                .unix_timestamp()
+                .saturating_add(86_400);
             format!(
                 "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?period1=0&period2={period2}&interval={interval}&events=history&includePrePost=false"
             )

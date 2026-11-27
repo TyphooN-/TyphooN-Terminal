@@ -5,9 +5,11 @@
 //! KV data uses JSON + zstd compression.
 //! Binary format: [u32 bar_count][per bar: i64 timestamp_ms, f64 OHLCV]
 
+use crate::core::datetime::{
+    TimestampExt, date_from_ymd, from_unix_millis, parse_iso_date, parse_rfc3339,
+};
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
-use chrono::Datelike;
 pub use rusqlite::Connection;
 use rusqlite::{OpenFlags, params};
 use std::path::{Path, PathBuf};
@@ -554,9 +556,9 @@ fn decode_bars_raw(data: Vec<u8>) -> Result<RawBars, String> {
             .iter()
             .filter_map(|bar| {
                 Some((
-                    chrono::DateTime::parse_from_rfc3339(bar["timestamp"].as_str()?)
+                    parse_rfc3339(bar["timestamp"].as_str()?)
                         .ok()?
-                        .timestamp_millis(),
+                        .unix_millis(),
                     bar["open"].as_f64()?,
                     bar["high"].as_f64()?,
                     bar["low"].as_f64()?,
@@ -579,22 +581,17 @@ fn bar_timeframe_from_key(key: &str) -> Option<&str> {
 }
 
 fn normalized_bar_timestamp_ms(key: &str, ts_ms: i64) -> Option<i64> {
-    let dt = chrono::DateTime::from_timestamp_millis(ts_ms)?.with_timezone(&chrono::Utc);
-    match bar_timeframe_from_key(key) {
-        Some("1Day") => chrono::NaiveDate::from_ymd_opt(dt.year(), dt.month(), dt.day())?
-            .and_hms_opt(0, 0, 0)
-            .map(|ndt| ndt.and_utc().timestamp_millis()),
-        Some("1Week") => {
-            let monday = dt.date_naive().week(chrono::Weekday::Mon).first_day();
-            monday
-                .and_hms_opt(0, 0, 0)
-                .map(|ndt| ndt.and_utc().timestamp_millis())
-        }
-        Some("1Month") => chrono::NaiveDate::from_ymd_opt(dt.year(), dt.month(), 1)?
-            .and_hms_opt(0, 0, 0)
-            .map(|ndt| ndt.and_utc().timestamp_millis()),
-        _ => Some(ts_ms),
-    }
+    let dt = from_unix_millis(ts_ms)?;
+    let date = dt.date();
+    let normalized = match bar_timeframe_from_key(key) {
+        Some("1Day") => date,
+        Some("1Week") => date.checked_sub(::time::SignedDuration::days(i64::from(
+            date.weekday().number_days_from_monday(),
+        )))?,
+        Some("1Month") => date.replace_day(1).ok()?,
+        _ => return Some(ts_ms),
+    };
+    Some(normalized.midnight().assume_utc().unix_millis())
 }
 
 fn normalize_bar_values(key: &str, bars: Vec<serde_json::Value>) -> Vec<(i64, serde_json::Value)> {
@@ -602,15 +599,15 @@ fn normalize_bar_values(key: &str, bars: Vec<serde_json::Value>) -> Vec<(i64, se
     for mut bar in bars {
         let Some(ts_ms) = bar["timestamp"]
             .as_str()
-            .and_then(|timestamp| chrono::DateTime::parse_from_rfc3339(timestamp).ok())
-            .and_then(|dt| normalized_bar_timestamp_ms(key, dt.timestamp_millis()))
+            .and_then(|timestamp| parse_rfc3339(timestamp).ok())
+            .and_then(|dt| normalized_bar_timestamp_ms(key, dt.unix_millis()))
         else {
             continue;
         };
         if ts_ms <= 0 {
             continue;
         }
-        if let Some(dt) = chrono::DateTime::from_timestamp_millis(ts_ms) {
+        if let Some(dt) = from_unix_millis(ts_ms) {
             bar["timestamp"] = serde_json::Value::String(dt.to_rfc3339());
         }
         keyed.push((ts_ms, bar));
@@ -795,21 +792,24 @@ pub(crate) fn tf_derivations(base_tf: &str) -> &'static [(&'static str, Rollup)]
 /// timestamp the aggregated bar carries, chosen to land on the same boundary a
 /// native bar of that timeframe would so derived and native rows dedup.
 pub(crate) fn rollup_bucket_start_secs(ts_ms: i64, rollup: Rollup) -> Option<i64> {
-    use chrono::Datelike;
     let epoch_s = ts_ms.div_euclid(1_000);
     match rollup {
         Rollup::Fixed(period) if period > 0 => Some(epoch_s - epoch_s.rem_euclid(period)),
         Rollup::Fixed(_) => None,
         Rollup::Week => {
-            let date = chrono::DateTime::from_timestamp(epoch_s, 0)?.date_naive();
-            let back = date.weekday().num_days_from_monday() as u64;
-            let monday = date.checked_sub_days(chrono::Days::new(back))?;
-            Some(monday.and_hms_opt(0, 0, 0)?.and_utc().timestamp())
+            let date = ::time::OffsetDateTime::from_unix_timestamp(epoch_s)
+                .ok()?
+                .date();
+            let back = date.weekday().number_days_from_monday() as u64;
+            let monday = date.checked_sub(::time::SignedDuration::days(back as i64))?;
+            Some(monday.with_hms(0, 0, 0).ok()?.assume_utc().unix_timestamp())
         }
         Rollup::Month => {
-            let date = chrono::DateTime::from_timestamp(epoch_s, 0)?.date_naive();
-            let first = chrono::NaiveDate::from_ymd_opt(date.year(), date.month(), 1)?;
-            Some(first.and_hms_opt(0, 0, 0)?.and_utc().timestamp())
+            let date = ::time::OffsetDateTime::from_unix_timestamp(epoch_s)
+                .ok()?
+                .date();
+            let first = ::time::Date::from_calendar_date(date.year(), date.month(), 1).ok()?;
+            Some(first.with_hms(0, 0, 0).ok()?.assume_utc().unix_timestamp())
         }
     }
 }
@@ -855,7 +855,9 @@ pub(crate) fn aggregate_raw_to_rollup(
     buckets
         .into_iter()
         .filter_map(|(bucket, (o, h, l, c, v))| {
-            let ts = chrono::DateTime::from_timestamp(bucket, 0)?.to_rfc3339();
+            let ts = ::time::OffsetDateTime::from_unix_timestamp(bucket)
+                .ok()?
+                .to_rfc3339();
             Some(serde_json::json!({
                 "timestamp": ts, "open": o, "high": h, "low": l, "close": c, "volume": v,
             }))
@@ -870,8 +872,8 @@ fn pack_bars_for_key(key: &str, json_data: &str) -> Result<Vec<u8>, String> {
         std::collections::BTreeMap::new();
     for bar in &bars {
         let ts_str = bar["timestamp"].as_str().unwrap_or("");
-        let ts_ms = match chrono::DateTime::parse_from_rfc3339(ts_str) {
-            Ok(dt) => dt.timestamp_millis(),
+        let ts_ms = match parse_rfc3339(ts_str) {
+            Ok(dt) => dt.unix_millis(),
             Err(_) => continue,
         };
         let Some(ts_ms) = normalized_bar_timestamp_ms(key, ts_ms) else {
@@ -989,7 +991,7 @@ fn unpack_bars(data: &[u8]) -> Result<String, String> {
         );
 
         // Convert epoch ms back to RFC3339 timestamp
-        let dt = chrono::DateTime::from_timestamp_millis(ts_ms).unwrap_or_default();
+        let dt = from_unix_millis(ts_ms).unwrap_or(::time::OffsetDateTime::UNIX_EPOCH);
         bars.push(serde_json::json!({
             "timestamp": dt.to_rfc3339(),
             "open": open, "high": high, "low": low, "close": close, "volume": volume,
@@ -1058,9 +1060,7 @@ fn get_last_two_bar_timestamps(binary: &[u8], count: usize) -> (Option<String>, 
             .try_into()
             .unwrap_or([0; 8]),
     );
-    let fmt = |ms: i64| -> Option<String> {
-        chrono::DateTime::from_timestamp_millis(ms).map(|dt| dt.to_rfc3339())
-    };
+    let fmt = |ms: i64| -> Option<String> { from_unix_millis(ms).map(|dt| dt.to_rfc3339()) };
     if count < 2 {
         return (None, fmt(last_ts));
     }
@@ -1193,7 +1193,7 @@ fn expected_gap_warn_ms(timeframe: &str) -> Option<i64> {
 }
 
 fn fmt_ts_ms(ts_ms: i64) -> Option<String> {
-    chrono::DateTime::from_timestamp_millis(ts_ms).map(|dt| dt.to_rfc3339())
+    from_unix_millis(ts_ms).map(|dt| dt.to_rfc3339())
 }
 
 fn bar_close_ratio(a: f64, b: f64) -> Option<f64> {
@@ -1232,8 +1232,8 @@ fn load_split_events_for_audit(
                 if s.numerator <= 0.0 || s.denominator <= 0.0 {
                     return None;
                 }
-                let date = chrono::NaiveDate::parse_from_str(&s.date, "%Y-%m-%d").ok()?;
-                let ts = date.and_hms_opt(0, 0, 0)?.and_utc().timestamp_millis();
+                let date = parse_iso_date(&s.date).ok()?;
+                let ts = date.with_hms(0, 0, 0).ok()?.assume_utc().unix_millis();
                 Some((ts, s.denominator / s.numerator))
             })
             .collect();
@@ -1271,13 +1271,13 @@ fn bucket_end_ms(bucket_start_ms: i64, timeframe: &str) -> i64 {
 }
 
 fn next_month_start_ms(ms: i64) -> Option<i64> {
-    use chrono::Datelike;
-    let date = chrono::DateTime::from_timestamp_millis(ms)?.date_naive();
-    let (y, m) = (date.year(), date.month());
+    let date = from_unix_millis(ms)?.date();
+    let (y, m) = (date.year(), date.month() as u32);
     let (ny, nm) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
-    chrono::NaiveDate::from_ymd_opt(ny, nm, 1)?
-        .and_hms_opt(0, 0, 0)
-        .map(|dt| dt.and_utc().timestamp_millis())
+    date_from_ymd(ny, nm, 1)?
+        .with_hms(0, 0, 0)
+        .ok()
+        .map(|dt| dt.assume_utc().unix_millis())
 }
 
 /// Test whether known split events explain the close disagreement between two
@@ -1471,8 +1471,8 @@ fn is_intraday_timeframe(timeframe: &str) -> bool {
 }
 
 fn fmt_date_ms(ts_ms: i64) -> String {
-    chrono::DateTime::from_timestamp_millis(ts_ms)
-        .map(|dt| dt.format("%Y-%m-%d").to_string())
+    from_unix_millis(ts_ms)
+        .map(|dt| dt.date().to_string())
         .unwrap_or_else(|| ts_ms.to_string())
 }
 
@@ -2178,7 +2178,7 @@ fn unpack_bars_tail(data: &[u8], tail: usize) -> Result<String, String> {
                 .try_into()
                 .map_err(|_| format!("Bad volume at bar {i}"))?,
         );
-        let dt = chrono::DateTime::from_timestamp_millis(ts_ms).unwrap_or_default();
+        let dt = from_unix_millis(ts_ms).unwrap_or(::time::OffsetDateTime::UNIX_EPOCH);
         bars.push(serde_json::json!({
             "timestamp": dt.to_rfc3339(),
             "open": open, "high": high, "low": low, "close": close, "volume": volume,
@@ -2513,7 +2513,7 @@ impl SqliteCache {
                 params![
                     migration_marker,
                     purged.to_string().as_bytes(),
-                    chrono::Utc::now().timestamp()
+                    ::time::OffsetDateTime::now_utc().unix_timestamp()
                 ],
             );
         }
@@ -2542,7 +2542,7 @@ impl SqliteCache {
                 params![
                     migration_marker,
                     purged.to_string().as_bytes(),
-                    chrono::Utc::now().timestamp()
+                    ::time::OffsetDateTime::now_utc().unix_timestamp()
                 ],
             );
         }
@@ -2570,7 +2570,7 @@ impl SqliteCache {
                 params![
                     metadata_migration_marker,
                     purged.to_string().as_bytes(),
-                    chrono::Utc::now().timestamp()
+                    ::time::OffsetDateTime::now_utc().unix_timestamp()
                 ],
             );
         }
@@ -2637,7 +2637,7 @@ impl SqliteCache {
         let zstd_level = bar_zstd_level();
         let compressed = zstd::encode_all(binary.as_slice(), zstd_level)
             .map_err(|e| format!("zstd compress failed: {e}"))?;
-        let timestamp = chrono::Utc::now().timestamp();
+        let timestamp = ::time::OffsetDateTime::now_utc().unix_timestamp();
 
         let conn = self.conn.lock().map_err(|e| format!("Lock failed: {e}"))?;
         conn.execute(
@@ -2681,7 +2681,7 @@ impl SqliteCache {
         let zstd_level = bar_zstd_level();
         let compressed = zstd::encode_all(binary.as_slice(), zstd_level)
             .map_err(|e| format!("zstd compress failed: {e}"))?;
-        let timestamp = chrono::Utc::now().timestamp();
+        let timestamp = ::time::OffsetDateTime::now_utc().unix_timestamp();
 
         let conn = match self.conn.try_lock() {
             Ok(conn) => conn,
@@ -2860,7 +2860,7 @@ impl SqliteCache {
         let zstd_level = bar_zstd_level();
         let compressed = zstd::encode_all(json_data.as_bytes(), zstd_level)
             .map_err(|e| format!("zstd compress failed: {e}"))?;
-        let timestamp = chrono::Utc::now().timestamp();
+        let timestamp = ::time::OffsetDateTime::now_utc().unix_timestamp();
 
         let conn = self.conn.lock().map_err(|e| format!("Lock failed: {e}"))?;
         conn.execute(
@@ -2998,7 +2998,7 @@ impl SqliteCache {
 
     /// Delete entries older than max_age_secs.
     pub fn evict_old(&self, max_age_secs: i64) -> Result<u64, String> {
-        let cutoff = chrono::Utc::now().timestamp() - max_age_secs;
+        let cutoff = ::time::OffsetDateTime::now_utc().unix_timestamp() - max_age_secs;
         let conn = self.conn.lock().map_err(|e| format!("Lock failed: {e}"))?;
         let bars_deleted = conn
             .execute(
@@ -3080,7 +3080,7 @@ impl SqliteCache {
 
         let mut report = BarCacheSanityReport::default();
         let mut series: Vec<AuditSeries> = Vec::new();
-        let now_ms = chrono::Utc::now().timestamp_millis();
+        let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
 
         const SCAN_CHUNK: usize = 256;
         let mut cursor = String::new();
@@ -3112,7 +3112,7 @@ impl SqliteCache {
         }
         report.finalize_issue_order();
         report.duration_ms = started.elapsed().as_millis() as u64;
-        report.finished_at_ms = chrono::Utc::now().timestamp_millis();
+        report.finished_at_ms = ::time::OffsetDateTime::now_utc().unix_millis();
         Ok(report)
     }
 
@@ -3651,7 +3651,7 @@ impl SqliteCache {
                             .try_into()
                             .unwrap_or([0; 8]),
                     );
-                    let dt = chrono::DateTime::from_timestamp_millis(ts_ms).unwrap_or_default();
+                    let dt = from_unix_millis(ts_ms).unwrap_or(::time::OffsetDateTime::UNIX_EPOCH);
                     Ok(Some((dt.to_rfc3339(), bc)))
                 } else {
                     let json_str = String::from_utf8(decompressed)
@@ -3796,7 +3796,7 @@ impl SqliteCache {
         let (second_last_ts, last_ts) = get_last_two_bar_timestamps(&binary, bar_count as usize);
         let compressed = zstd::encode_all(binary.as_slice(), zstd_level)
             .map_err(|e| format!("zstd compress failed: {e}"))?;
-        let timestamp = chrono::Utc::now().timestamp();
+        let timestamp = ::time::OffsetDateTime::now_utc().unix_timestamp();
 
         let conn = self.conn.lock().map_err(|e| format!("Lock failed: {e}"))?;
         conn.execute(
@@ -3818,7 +3818,9 @@ impl SqliteCache {
             .map_err(|e| format!("SQLite prepare failed: {e}"))?;
 
         match stmt.query_row(rusqlite::params![key], |row| row.get::<_, i64>(0)) {
-            Ok(ts) => Ok(Some(chrono::Utc::now().timestamp() - ts)),
+            Ok(ts) => Ok(Some(
+                ::time::OffsetDateTime::now_utc().unix_timestamp() - ts,
+            )),
             Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
             Err(e) => Err(format!("SQLite query failed: {e}")),
         }
@@ -3853,7 +3855,7 @@ impl SqliteCache {
         let conn = self.conn.lock().map_err(|e| format!("Lock failed: {e}"))?;
         conn.execute_batch("BEGIN")
             .map_err(|e| format!("BEGIN failed: {e}"))?;
-        let timestamp = chrono::Utc::now().timestamp();
+        let timestamp = ::time::OffsetDateTime::now_utc().unix_timestamp();
         let mut count = 0;
         for (key, compressed, bar_count) in entries {
             match conn.execute(
@@ -3909,7 +3911,7 @@ impl SqliteCache {
         let mut stmt = conn
             .prepare("SELECT key, timestamp, bar_count FROM bar_cache")
             .map_err(|e| format!("SQLite prepare failed: {e}"))?;
-        let now = chrono::Utc::now().timestamp();
+        let now = ::time::OffsetDateTime::now_utc().unix_timestamp();
         let mut map = std::collections::HashMap::new();
         let rows = stmt
             .query_map([], |row| {
@@ -4116,14 +4118,12 @@ impl SqliteCache {
         // Legacy JSON rows can still exist in upgraded caches. Preserve first/last
         // bar visibility instead of treating them as timestamp-less blobs.
         let bars: Vec<serde_json::Value> = serde_json::from_slice(&decompressed).ok()?;
-        let first_ts =
-            chrono::DateTime::parse_from_rfc3339(bars.first()?.get("timestamp")?.as_str()?)
-                .ok()?
-                .timestamp_millis();
-        let last_ts =
-            chrono::DateTime::parse_from_rfc3339(bars.last()?.get("timestamp")?.as_str()?)
-                .ok()?
-                .timestamp_millis();
+        let first_ts = parse_rfc3339(bars.first()?.get("timestamp")?.as_str()?)
+            .ok()?
+            .unix_millis();
+        let last_ts = parse_rfc3339(bars.last()?.get("timestamp")?.as_str()?)
+            .ok()?
+            .unix_millis();
         Some((first_ts, last_ts))
     }
 
@@ -4196,9 +4196,7 @@ impl SqliteCache {
                         .iter()
                         .filter_map(|b| {
                             Some((
-                                chrono::DateTime::parse_from_rfc3339(b["timestamp"].as_str()?)
-                                    .ok()?
-                                    .timestamp_millis(),
+                                parse_rfc3339(b["timestamp"].as_str()?).ok()?.unix_millis(),
                                 b["open"].as_f64()?,
                                 b["high"].as_f64()?,
                                 b["low"].as_f64()?,
@@ -4536,7 +4534,7 @@ impl SqliteCache {
         let rows_total = read
             .query_row("SELECT COUNT(*) FROM bar_cache", [], |r| r.get::<_, i64>(0))
             .unwrap_or(0) as usize;
-        let now_ms = chrono::Utc::now().timestamp_millis();
+        let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
 
         const REPAIR_CHUNK: usize = 128;
         let mut cursor = String::new();
@@ -4718,7 +4716,7 @@ impl SqliteCache {
         if total <= max_bytes {
             return Ok((0, 0));
         }
-        let cutoff_ts = chrono::Utc::now().timestamp() - 7 * 86400; // 7 days
+        let cutoff_ts = ::time::OffsetDateTime::now_utc().unix_timestamp() - 7 * 86400; // 7 days
         // Select oldest entries (excluding hot ones)
         let mut stmt = conn.prepare(
             "SELECT key, LENGTH(data) FROM bar_cache WHERE timestamp < ?1 ORDER BY timestamp ASC"

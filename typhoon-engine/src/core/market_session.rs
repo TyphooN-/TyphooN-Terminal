@@ -1,7 +1,11 @@
 //! Market-session status helpers shared by broker runtime and UI surfaces.
 
-fn format_session_countdown(duration: chrono::Duration) -> String {
-    let seconds = duration.num_seconds().max(0);
+use crate::core::datetime::{date_from_ymd, utc_wall_time};
+#[cfg(test)]
+use crate::core::datetime::{parse_iso_date, parse_rfc3339};
+
+fn format_session_countdown(duration: ::time::SignedDuration) -> String {
+    let seconds = duration.whole_seconds().max(0);
     let hours = seconds / 3_600;
     let minutes = (seconds % 3_600) / 60;
     if hours >= 24 {
@@ -13,11 +17,10 @@ fn format_session_countdown(duration: chrono::Duration) -> String {
     }
 }
 
-fn nth_sunday(year: i32, month: u32, nth: u32) -> Option<chrono::NaiveDate> {
-    use chrono::Datelike;
-    let first = chrono::NaiveDate::from_ymd_opt(year, month, 1)?;
-    let days_to_sunday = (7 - first.weekday().num_days_from_sunday()) % 7;
-    first.checked_add_signed(chrono::Duration::days(
+fn nth_sunday(year: i32, month: u32, nth: u32) -> Option<::time::Date> {
+    let first = date_from_ymd(year, month, 1)?;
+    let days_to_sunday = u32::from((7 - first.weekday().number_days_from_sunday()) % 7);
+    first.checked_add(::time::SignedDuration::days(
         (days_to_sunday + (nth.saturating_sub(1)) * 7) as i64,
     ))
 }
@@ -25,30 +28,29 @@ fn nth_sunday(year: i32, month: u32, nth: u32) -> Option<chrono::NaiveDate> {
 /// The US-Eastern wall-clock instant for a UTC instant (DST-aware). Callers
 /// that need the date only should use [`us_eastern_date`]; this exists for the
 /// rules that also depend on the ET time of day (session windows).
-pub fn us_eastern_datetime(now_utc: chrono::DateTime<chrono::Utc>) -> chrono::NaiveDateTime {
-    now_utc.naive_utc() + chrono::Duration::seconds(us_eastern_offset_seconds(now_utc))
+pub fn us_eastern_datetime(now_utc: ::time::OffsetDateTime) -> ::time::PlainDateTime {
+    utc_wall_time(now_utc) + ::time::SignedDuration::seconds(us_eastern_offset_seconds(now_utc))
 }
 
 /// The US-Eastern calendar date for a UTC instant (DST-aware). Shared by the
 /// session calculators and the SSR state machine so "today" always means the
 /// same trading date.
-pub fn us_eastern_date(now_utc: chrono::DateTime<chrono::Utc>) -> chrono::NaiveDate {
+pub fn us_eastern_date(now_utc: ::time::OffsetDateTime) -> ::time::Date {
     us_eastern_datetime(now_utc).date()
 }
 
-fn us_eastern_offset_seconds(now_utc: chrono::DateTime<chrono::Utc>) -> i64 {
-    use chrono::Datelike;
-    let year = now_utc.date_naive().year();
+fn us_eastern_offset_seconds(now_utc: ::time::OffsetDateTime) -> i64 {
+    let now_naive = utc_wall_time(now_utc);
+    let year = now_naive.year();
     // US Eastern daylight time starts at 02:00 local / 07:00 UTC on the second
     // Sunday in March and ends at 02:00 local / 06:00 UTC on the first Sunday
     // in November.
-    let Some(dst_start) = nth_sunday(year, 3, 2).and_then(|d| d.and_hms_opt(7, 0, 0)) else {
+    let Some(dst_start) = nth_sunday(year, 3, 2).and_then(|d| d.with_hms(7, 0, 0).ok()) else {
         return -5 * 3_600;
     };
-    let Some(dst_end) = nth_sunday(year, 11, 1).and_then(|d| d.and_hms_opt(6, 0, 0)) else {
+    let Some(dst_end) = nth_sunday(year, 11, 1).and_then(|d| d.with_hms(6, 0, 0).ok()) else {
         return -5 * 3_600;
     };
-    let now_naive = now_utc.naive_utc();
     if now_naive >= dst_start && now_naive < dst_end {
         -4 * 3_600
     } else {
@@ -59,7 +61,7 @@ fn us_eastern_offset_seconds(now_utc: chrono::DateTime<chrono::Utc>) -> i64 {
 /// Easter Sunday (Gregorian) via the anonymous computus algorithm. Needed for
 /// Good Friday, the one US market holiday that is not a fixed date or an
 /// nth-weekday rule.
-fn easter_sunday(year: i32) -> Option<chrono::NaiveDate> {
+fn easter_sunday(year: i32) -> Option<::time::Date> {
     let a = year % 19;
     let b = year / 100;
     let c = year % 100;
@@ -74,39 +76,33 @@ fn easter_sunday(year: i32) -> Option<chrono::NaiveDate> {
     let m = (a + 11 * h + 22 * l) / 451;
     let month = (h + l - 7 * m + 114) / 31;
     let day = ((h + l - 7 * m + 114) % 31) + 1;
-    chrono::NaiveDate::from_ymd_opt(year, month as u32, day as u32)
+    date_from_ymd(year, month as u32, day as u32)
 }
 
 fn nth_weekday_of_month(
     year: i32,
     month: u32,
-    weekday: chrono::Weekday,
+    weekday: ::time::Weekday,
     nth: u32,
-) -> Option<chrono::NaiveDate> {
-    use chrono::Datelike;
-    let first = chrono::NaiveDate::from_ymd_opt(year, month, 1)?;
-    let offset = (7 + weekday.num_days_from_monday() as i64
-        - first.weekday().num_days_from_monday() as i64)
+) -> Option<::time::Date> {
+    let first = date_from_ymd(year, month, 1)?;
+    let offset = (7 + weekday.number_days_from_monday() as i64
+        - first.weekday().number_days_from_monday() as i64)
         % 7;
-    first.checked_add_signed(chrono::Duration::days(offset + (nth as i64 - 1) * 7))
+    first.checked_add(::time::SignedDuration::days(offset + (nth as i64 - 1) * 7))
 }
 
-fn last_weekday_of_month(
-    year: i32,
-    month: u32,
-    weekday: chrono::Weekday,
-) -> Option<chrono::NaiveDate> {
-    use chrono::Datelike;
+fn last_weekday_of_month(year: i32, month: u32, weekday: ::time::Weekday) -> Option<::time::Date> {
     let last_day = if month == 12 {
-        chrono::NaiveDate::from_ymd_opt(year + 1, 1, 1)?
+        date_from_ymd(year + 1, 1, 1)?
     } else {
-        chrono::NaiveDate::from_ymd_opt(year, month + 1, 1)?
+        date_from_ymd(year, month + 1, 1)?
     }
-    .pred_opt()?;
-    let offset = (7 + last_day.weekday().num_days_from_monday() as i64
-        - weekday.num_days_from_monday() as i64)
+    .previous_day()?;
+    let offset = (7 + last_day.weekday().number_days_from_monday() as i64
+        - weekday.number_days_from_monday() as i64)
         % 7;
-    last_day.checked_sub_signed(chrono::Duration::days(offset))
+    last_day.checked_sub(::time::SignedDuration::days(offset))
 }
 
 /// NYSE/NASDAQ full-day market holiday for the given ET calendar date, with the
@@ -116,40 +112,40 @@ fn last_weekday_of_month(
 /// xStocks session calculator; the US-equities calculator stays driven by
 /// Alpaca's authoritative clock). Early-close half days (Jul 3, day after
 /// Thanksgiving, Christmas Eve) are deliberately not modeled here.
-pub fn us_market_holiday(date: chrono::NaiveDate) -> Option<&'static str> {
-    use chrono::{Datelike, Weekday};
+pub fn us_market_holiday(date: ::time::Date) -> Option<&'static str> {
+    use ::time::Weekday;
     let year = date.year();
     // Observed date for a fixed-date holiday: Sat → Fri before, Sun → Mon after.
-    let observed = |m: u32, d: u32| -> Option<chrono::NaiveDate> {
-        let actual = chrono::NaiveDate::from_ymd_opt(year, m, d)?;
+    let observed = |m: u32, d: u32| -> Option<::time::Date> {
+        let actual = date_from_ymd(year, m, d)?;
         Some(match actual.weekday() {
-            Weekday::Sat => actual.pred_opt()?,
-            Weekday::Sun => actual.succ_opt()?,
+            Weekday::Saturday => actual.previous_day()?,
+            Weekday::Sunday => actual.next_day()?,
             _ => actual,
         })
     };
     // A Jan 1 that falls on Saturday is observed the prior Dec 31 — check the
     // *next* year's New Year against this date too.
-    if let Some(ny) = chrono::NaiveDate::from_ymd_opt(year + 1, 1, 1) {
-        if ny.weekday() == Weekday::Sat && ny.pred_opt() == Some(date) {
+    if let Some(ny) = date_from_ymd(year + 1, 1, 1) {
+        if ny.weekday() == Weekday::Saturday && ny.previous_day() == Some(date) {
             return Some("New Year's Day (observed)");
         }
     }
     if observed(1, 1) == Some(date) {
         return Some("New Year's Day");
     }
-    if nth_weekday_of_month(year, 1, Weekday::Mon, 3) == Some(date) {
+    if nth_weekday_of_month(year, 1, Weekday::Monday, 3) == Some(date) {
         return Some("Martin Luther King Jr. Day");
     }
-    if nth_weekday_of_month(year, 2, Weekday::Mon, 3) == Some(date) {
+    if nth_weekday_of_month(year, 2, Weekday::Monday, 3) == Some(date) {
         return Some("Washington's Birthday");
     }
-    if easter_sunday(year).and_then(|e| e.checked_sub_signed(chrono::Duration::days(2)))
+    if easter_sunday(year).and_then(|e| e.checked_sub(::time::SignedDuration::days(2)))
         == Some(date)
     {
         return Some("Good Friday");
     }
-    if last_weekday_of_month(year, 5, Weekday::Mon) == Some(date) {
+    if last_weekday_of_month(year, 5, Weekday::Monday) == Some(date) {
         return Some("Memorial Day");
     }
     if year >= 2022 && observed(6, 19) == Some(date) {
@@ -158,10 +154,10 @@ pub fn us_market_holiday(date: chrono::NaiveDate) -> Option<&'static str> {
     if observed(7, 4) == Some(date) {
         return Some("Independence Day");
     }
-    if nth_weekday_of_month(year, 9, Weekday::Mon, 1) == Some(date) {
+    if nth_weekday_of_month(year, 9, Weekday::Monday, 1) == Some(date) {
         return Some("Labor Day");
     }
-    if nth_weekday_of_month(year, 11, Weekday::Thu, 4) == Some(date) {
+    if nth_weekday_of_month(year, 11, Weekday::Thursday, 4) == Some(date) {
         return Some("Thanksgiving Day");
     }
     if observed(12, 25) == Some(date) {
@@ -172,9 +168,10 @@ pub fn us_market_holiday(date: chrono::NaiveDate) -> Option<&'static str> {
 
 /// True when the given ET calendar date is a regular US equities trading day
 /// (weekday and not a full-day market holiday).
-pub fn is_us_market_trading_day(date: chrono::NaiveDate) -> bool {
-    use chrono::{Datelike, Weekday};
-    !matches!(date.weekday(), Weekday::Sat | Weekday::Sun) && us_market_holiday(date).is_none()
+pub fn is_us_market_trading_day(date: ::time::Date) -> bool {
+    use ::time::Weekday;
+    !matches!(date.weekday(), Weekday::Saturday | Weekday::Sunday)
+        && us_market_holiday(date).is_none()
 }
 
 /// Coarse, clock-free check for whether the US-equities *extended* session
@@ -183,10 +180,11 @@ pub fn is_us_market_trading_day(date: chrono::NaiveDate) -> bool {
 /// and overnight, where no new halt can post. Holiday-blind by design — a holiday
 /// just costs one extra coarse refresh — so it needs no broker clock and is safe
 /// to call from background threads.
-pub fn us_equities_extended_session_possible(now_utc: chrono::DateTime<chrono::Utc>) -> bool {
-    use chrono::{Datelike, Timelike, Weekday};
-    let et = now_utc.naive_utc() + chrono::Duration::seconds(us_eastern_offset_seconds(now_utc));
-    if matches!(et.weekday(), Weekday::Sat | Weekday::Sun) {
+pub fn us_equities_extended_session_possible(now_utc: ::time::OffsetDateTime) -> bool {
+    use ::time::Weekday;
+    let et = utc_wall_time(now_utc)
+        + ::time::SignedDuration::seconds(us_eastern_offset_seconds(now_utc));
+    if matches!(et.weekday(), Weekday::Saturday | Weekday::Sunday) {
         return false;
     }
     let minute_of_day = et.hour() as i64 * 60 + et.minute() as i64;
@@ -205,24 +203,22 @@ pub fn us_equities_extended_session_possible(now_utc: chrono::DateTime<chrono::U
 /// trading-day calendar (Alpaca's clock can't distinguish overnight from
 /// fully-closed — both read `is_open=false`).
 pub fn us_equities_session_status_at(
-    now_utc: chrono::DateTime<chrono::Utc>,
+    now_utc: ::time::OffsetDateTime,
     is_open: bool,
-    next_open: Option<chrono::DateTime<chrono::Utc>>,
-    next_close: Option<chrono::DateTime<chrono::Utc>>,
+    next_open: Option<::time::OffsetDateTime>,
+    next_close: Option<::time::OffsetDateTime>,
 ) -> String {
-    use chrono::{Datelike, Timelike};
-
-    let now_et =
-        now_utc.naive_utc() + chrono::Duration::seconds(us_eastern_offset_seconds(now_utc));
+    let now_et = utc_wall_time(now_utc)
+        + ::time::SignedDuration::seconds(us_eastern_offset_seconds(now_utc));
     let weekday = now_et.weekday();
     let minute_of_day = now_et.hour() as i64 * 60 + now_et.minute() as i64;
     const PRE: i64 = 4 * 60;
     const CORE: i64 = 9 * 60 + 30;
     const AFTER: i64 = 16 * 60;
     const CLOSE: i64 = 20 * 60;
-    let day_start = now_et.date().and_hms_opt(0, 0, 0).unwrap_or(now_et);
-    let et_date_of = |dt: chrono::DateTime<chrono::Utc>| {
-        (dt.naive_utc() + chrono::Duration::seconds(us_eastern_offset_seconds(dt))).date()
+    let day_start = now_et.date().with_hms(0, 0, 0).ok().unwrap_or(now_et);
+    let et_date_of = |dt: ::time::OffsetDateTime| {
+        (utc_wall_time(dt) + ::time::SignedDuration::seconds(us_eastern_offset_seconds(dt))).date()
     };
 
     // Core hours are authoritative from Alpaca's clock (covers holidays and
@@ -230,7 +226,7 @@ pub fn us_equities_session_status_at(
     if is_open {
         let target = next_close
             .map(|nc| nc - now_utc)
-            .unwrap_or_else(|| (day_start + chrono::Duration::minutes(AFTER)) - now_et);
+            .unwrap_or_else(|| (day_start + ::time::SignedDuration::minutes(AFTER)) - now_et);
         return format!(
             "US equities OPEN · closes in {}",
             format_session_countdown(target)
@@ -245,16 +241,16 @@ pub fn us_equities_session_status_at(
     if core_opens_today && (PRE..CORE).contains(&minute_of_day) {
         let target = next_open
             .map(|o| o - now_utc)
-            .unwrap_or_else(|| (day_start + chrono::Duration::minutes(CORE)) - now_et);
+            .unwrap_or_else(|| (day_start + ::time::SignedDuration::minutes(CORE)) - now_et);
         return format!(
             "US equities PRE-MARKET · Core in {}",
             format_session_countdown(target)
         );
     }
 
-    let is_weekday = !matches!(weekday, chrono::Weekday::Sat | chrono::Weekday::Sun);
+    let is_weekday = !matches!(weekday, ::time::Weekday::Saturday | ::time::Weekday::Sunday);
     if is_weekday && !core_opens_today && (AFTER..CLOSE).contains(&minute_of_day) {
-        let target = (day_start + chrono::Duration::minutes(CLOSE)) - now_et;
+        let target = (day_start + ::time::SignedDuration::minutes(CLOSE)) - now_et;
         return format!(
             "US equities AFTER-HOURS · closes in {}",
             format_session_countdown(target)
@@ -273,12 +269,12 @@ pub fn us_equities_session_status_at(
     let today = now_et.date();
     let overnight_into_today = minute_of_day < PRE && is_us_market_trading_day(today);
     let overnight_into_tomorrow =
-        minute_of_day >= CLOSE && today.succ_opt().is_some_and(is_us_market_trading_day);
+        minute_of_day >= CLOSE && today.next_day().is_some_and(is_us_market_trading_day);
     if overnight_into_today || overnight_into_tomorrow {
         let next_pre_market = if overnight_into_today {
-            day_start + chrono::Duration::minutes(PRE)
+            day_start + ::time::SignedDuration::minutes(PRE)
         } else {
-            day_start + chrono::Duration::minutes(PRE) + chrono::Duration::days(1)
+            day_start + ::time::SignedDuration::minutes(PRE) + ::time::SignedDuration::days(1)
         };
         return format!(
             "US equities OVERNIGHT · next pre-market in {}",
@@ -290,11 +286,15 @@ pub fn us_equities_session_status_at(
         Some(o) => {
             // Closed state opens at 04:00 ET pre-market on the next valid trading
             // day, not at Alpaca's 09:30 core open.
-            let o_et = o.naive_utc() + chrono::Duration::seconds(us_eastern_offset_seconds(o));
-            let pre_et = o_et.date().and_hms_opt(4, 0, 0).unwrap_or(o_et);
+            let o_et =
+                utc_wall_time(o) + ::time::SignedDuration::seconds(us_eastern_offset_seconds(o));
+            let pre_et = o_et.date().with_hms(4, 0, 0).ok().unwrap_or(o_et);
             pre_et - now_et
         }
-        None => (day_start + chrono::Duration::minutes(PRE) + chrono::Duration::days(1)) - now_et,
+        None => {
+            (day_start + ::time::SignedDuration::minutes(PRE) + ::time::SignedDuration::days(1))
+                - now_et
+        }
     };
     format!(
         "US equities CLOSED · opens in {}",
@@ -306,14 +306,12 @@ pub fn us_equities_session_status_at(
 mod tests {
     use super::*;
 
-    fn at(ts: &str) -> chrono::DateTime<chrono::Utc> {
-        chrono::DateTime::parse_from_rfc3339(ts)
-            .unwrap()
-            .with_timezone(&chrono::Utc)
+    fn at(ts: &str) -> ::time::OffsetDateTime {
+        parse_rfc3339(ts).unwrap().to_offset(::time::UtcOffset::UTC)
     }
 
-    fn d(s: &str) -> chrono::NaiveDate {
-        chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap()
+    fn d(s: &str) -> ::time::Date {
+        parse_iso_date(s).unwrap()
     }
 
     #[test]

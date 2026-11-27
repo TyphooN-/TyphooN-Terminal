@@ -1,4 +1,5 @@
 use typhoon_engine::broker::protocol::{BrokerCmd, BrokerMsg};
+use typhoon_engine::core::datetime::TimestampExt;
 
 fn encode_matrix_room_path(room_id: &str, encode_hash: bool) -> String {
     let mut encoded = String::with_capacity(room_id.len());
@@ -101,9 +102,16 @@ pub fn handle_matrix_command(
                                         let sender =
                                             ev["sender"].as_str().unwrap_or("?").to_string();
                                         let ts = ev["origin_server_ts"].as_i64().unwrap_or(0);
-                                        let dt = chrono::DateTime::from_timestamp(ts / 1000, 0)
-                                            .map(|d| d.format("%H:%M").to_string())
-                                            .unwrap_or_default();
+                                        let dt =
+                                            ::time::OffsetDateTime::from_unix_timestamp(ts / 1000)
+                                                .ok()
+                                                .map(|d| {
+                                                    d.format(::time::macros::format_description!(
+                                                        "[hour]:[minute]"
+                                                    ))
+                                                    .unwrap_or_default()
+                                                })
+                                                .unwrap_or_default();
                                         let body = ev["content"]["body"]
                                             .as_str()
                                             .unwrap_or("")
@@ -172,8 +180,10 @@ pub fn handle_matrix_command(
                                 return;
                             }
                             // Step 3: Send m.image message
-                            let txn_id =
-                                format!("typhoon_img_{}", chrono::Utc::now().timestamp_millis());
+                            let txn_id = format!(
+                                "typhoon_img_{}",
+                                ::time::OffsetDateTime::now_utc().unix_millis()
+                            );
                             let encoded_room = encode_matrix_room_path(&room_id, false);
                             let send_url = format!(
                                 "https://matrix.org/_matrix/client/r0/rooms/{}/send/m.room.message/{}",
@@ -229,7 +239,10 @@ pub fn handle_matrix_command(
             let client = reqwest::Client::new();
             let msg_tx = broker_msg_tx_clone.clone();
             tokio::spawn(async move {
-                let txn_id = format!("typhoon_{}", chrono::Utc::now().timestamp_millis());
+                let txn_id = format!(
+                    "typhoon_{}",
+                    ::time::OffsetDateTime::now_utc().unix_millis()
+                );
                 let encoded_room = encode_matrix_room_path(&room_id, false);
                 let url = format!(
                     "https://matrix.org/_matrix/client/r0/rooms/{}/send/m.room.message/{}",

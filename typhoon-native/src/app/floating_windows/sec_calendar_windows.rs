@@ -1240,7 +1240,8 @@ impl TyphooNApp {
                             });
                         }
                         if self.econ_last_fetch_ts > 0 {
-                            let age = chrono::Utc::now().timestamp() - self.econ_last_fetch_ts;
+                            let age = ::time::OffsetDateTime::now_utc().unix_timestamp()
+                                - self.econ_last_fetch_ts;
                             let (label, color) = if age < 60 {
                                 (
                                     format!("updated {}s ago", age),

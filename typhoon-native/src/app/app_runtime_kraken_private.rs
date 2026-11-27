@@ -103,7 +103,7 @@ impl TyphooNApp {
         if !self.kraken_enabled {
             return;
         }
-        self.positions_last_update_ts = chrono::Utc::now().timestamp();
+        self.positions_last_update_ts = ::time::OffsetDateTime::now_utc().unix_timestamp();
         pos.retain(|p| p.asset_class != "crypto_spot" && !p.asset_id.starts_with("spot:"));
         if let Ok(json) = serde_json::to_string(&pos) {
             self.put_kv_dedup("broker:kr_positions", &json);
@@ -164,7 +164,7 @@ impl TyphooNApp {
         if !self.kraken_enabled {
             return;
         }
-        self.positions_last_update_ts = chrono::Utc::now().timestamp();
+        self.positions_last_update_ts = ::time::OffsetDateTime::now_utc().unix_timestamp();
         let mut acc_map = std::collections::HashMap::with_capacity(accounts.len());
         let mut primary_account: Option<&KrakenAccountPositions> = None;
         for account in &accounts {

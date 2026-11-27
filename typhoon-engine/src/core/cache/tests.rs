@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::datetime::{TimestampExt, parse_rfc3339};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 struct BarZstdLevelGuard(i32);
@@ -518,10 +519,10 @@ fn extract_tail_timestamps_two_bars() {
     assert!(second.is_some());
     assert!(last.is_some());
     // second_last should correspond to first bar's timestamp
-    let second_dt = chrono::DateTime::parse_from_rfc3339(&second.unwrap()).unwrap();
-    assert_eq!(second_dt.timestamp_millis(), 1_705_000_000_000);
-    let last_dt = chrono::DateTime::parse_from_rfc3339(&last.unwrap()).unwrap();
-    assert_eq!(last_dt.timestamp_millis(), 1_705_100_000_000);
+    let second_dt = parse_rfc3339(&second.unwrap()).unwrap();
+    assert_eq!(second_dt.unix_millis(), 1_705_000_000_000);
+    let last_dt = parse_rfc3339(&last.unwrap()).unwrap();
+    assert_eq!(last_dt.unix_millis(), 1_705_100_000_000);
 }
 
 #[test]
@@ -530,8 +531,8 @@ fn extract_tail_timestamps_single_bar_returns_none() {
     let binary = make_binary_bars(&bars);
     let (second, last) = get_last_two_bar_timestamps(&binary, 1);
     assert!(second.is_none());
-    let last_dt = chrono::DateTime::parse_from_rfc3339(&last.unwrap()).unwrap();
-    assert_eq!(last_dt.timestamp_millis(), 1_705_000_000_000);
+    let last_dt = parse_rfc3339(&last.unwrap()).unwrap();
+    assert_eq!(last_dt.unix_millis(), 1_705_000_000_000);
 }
 
 #[test]
@@ -959,8 +960,8 @@ fn sqlite_cache_incremental_start() {
     let (ts, count) = result.unwrap();
     assert_eq!(count, 3);
     // Should be the second-to-last bar's timestamp
-    let dt = chrono::DateTime::parse_from_rfc3339(&ts).unwrap();
-    assert_eq!(dt.format("%Y-%m-%d").to_string(), "2024-01-02");
+    let dt = parse_rfc3339(&ts).unwrap();
+    assert_eq!(dt.date().to_string(), "2024-01-02");
 }
 
 #[test]
@@ -1513,7 +1514,7 @@ fn data_sanity_audit_flags_structural_metadata_and_price_errors() {
         let conn = cache.conn.lock().unwrap();
         conn.execute(
             "INSERT OR REPLACE INTO bar_cache (key, data, timestamp, bar_count, last_ts, second_last_ts, zstd_level) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params!["yahoo-chart:BAD:1Day", compressed, chrono::Utc::now().timestamp(), 1i64, "2024-01-01T00:00:00+00:00", Option::<String>::None, DEFAULT_BAR_ZSTD_LEVEL],
+            params!["yahoo-chart:BAD:1Day", compressed, ::time::OffsetDateTime::now_utc().unix_timestamp(), 1i64, "2024-01-01T00:00:00+00:00", Option::<String>::None, DEFAULT_BAR_ZSTD_LEVEL],
         )
         .unwrap();
         conn.execute(
@@ -1789,7 +1790,7 @@ fn data_sanity_repair_fixes_metadata_and_preserves_fetch_timestamp() {
 fn data_sanity_repair_rewrites_invalid_duplicate_and_future_bars() {
     let db_path = temp_db_path();
     let cache = SqliteCache::open(&db_path).unwrap();
-    let now_ms = chrono::Utc::now().timestamp_millis();
+    let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
     let day = 86_400_000i64;
     // Anchor the historical bars to a UTC day boundary. Offsetting from `now`
     // instead put the +1h/+2h bars in the *next* 1Day bucket whenever the suite
@@ -1999,21 +2000,23 @@ fn data_sanity_audit_aggregates_per_bar_hits_into_one_issue_per_row() {
 fn data_sanity_audit_gap_details_have_dates_and_recent_intraday_gaps_warn() {
     let db_path = temp_db_path();
     let cache = SqliteCache::open(&db_path).unwrap();
-    let now = chrono::Utc::now();
-    let fmt = |dt: chrono::DateTime<chrono::Utc>| dt.to_rfc3339();
+    let now = ::time::OffsetDateTime::now_utc();
+    let fmt = |dt: ::time::OffsetDateTime| dt.to_rfc3339();
     // Dense 15Min series (bars 15 min apart) then a ~40-day hole ending within
     // the last 30 days — a genuine stalled lane on a normally-active series.
-    let bar = |t: chrono::DateTime<chrono::Utc>| {
+    let bar = |t: ::time::OffsetDateTime| {
         format!(
             r#"{{"timestamp":"{}","open":1.0,"high":2.0,"low":0.5,"close":1.5,"volume":1.0}}"#,
             fmt(t)
         )
     };
     let mut rows: Vec<String> = (0..60)
-        .map(|i| bar(now - chrono::Duration::days(41) + chrono::Duration::minutes(15 * i)))
+        .map(|i| {
+            bar(now - ::time::SignedDuration::days(41) + ::time::SignedDuration::minutes(15 * i))
+        })
         .collect();
-    rows.push(bar(now - chrono::Duration::minutes(60)));
-    rows.push(bar(now - chrono::Duration::minutes(45)));
+    rows.push(bar(now - ::time::SignedDuration::minutes(60)));
+    rows.push(bar(now - ::time::SignedDuration::minutes(45)));
     let recent_gap = format!("[{}]", rows.join(","));
     cache.put_bars("alpaca:GAPNEW:15Min", &recent_gap).unwrap();
     // Daily series whose hole ended years ago.
@@ -2051,8 +2054,8 @@ fn data_sanity_audit_gap_details_have_dates_and_recent_intraday_gaps_warn() {
 fn data_sanity_audit_keeps_holiday_weekend_intraday_gaps_informational() {
     let db_path = temp_db_path();
     let cache = SqliteCache::open(&db_path).unwrap();
-    let now = chrono::Utc::now();
-    let fmt = |dt: chrono::DateTime<chrono::Utc>| dt.to_rfc3339();
+    let now = ::time::OffsetDateTime::now_utc();
+    let fmt = |dt: ::time::OffsetDateTime| dt.to_rfc3339();
     // A 4-day market closure (holiday long weekend) ending recently clears the
     // 15Min gap threshold on every healthy series — must stay Info, not Warn.
     let bars = format!(
@@ -2061,9 +2064,9 @@ fn data_sanity_audit_keeps_holiday_weekend_intraday_gaps_informational() {
         {{"timestamp":"{}","open":1.0,"high":2.0,"low":0.5,"close":1.5,"volume":1.0}},
         {{"timestamp":"{}","open":1.0,"high":2.0,"low":0.5,"close":1.5,"volume":1.0}}
     ]"#,
-        fmt(now - chrono::Duration::days(6)),
-        fmt(now - chrono::Duration::days(2)),
-        fmt(now - chrono::Duration::minutes(30)),
+        fmt(now - ::time::SignedDuration::days(6)),
+        fmt(now - ::time::SignedDuration::days(2)),
+        fmt(now - ::time::SignedDuration::minutes(30)),
     );
     cache.put_bars("alpaca:HOLIDAY:15Min", &bars).unwrap();
 
@@ -2197,15 +2200,17 @@ fn data_sanity_audit_warns_on_settled_close_outside_range() {
 fn data_sanity_audit_treats_forming_candle_close_drift_as_info() {
     let db_path = temp_db_path();
     let cache = SqliteCache::open(&db_path).unwrap();
-    let now = chrono::Utc::now();
+    let now = ::time::OffsetDateTime::now_utc();
     // The current month's still-forming candle: live close has moved below a
     // lagging high/low (Yahoo coarse-feed behavior). Not settled damage.
-    let month_start = chrono::NaiveDate::from_ymd_opt(now.year(), now.month(), 1)
+    let month_start = ::time::Date::from_calendar_date(now.year(), now.month(), 1)
+        .ok()
         .unwrap()
-        .and_hms_opt(0, 0, 0)
+        .with_hms(0, 0, 0)
+        .ok()
         .unwrap()
-        .and_utc();
-    let prev_month = month_start - chrono::Duration::days(15);
+        .assume_utc();
+    let prev_month = month_start - ::time::SignedDuration::days(15);
     // Injected raw: the write path now clamps close-outside-range on every bar
     // (a candle with close outside its own high/low is malformed regardless of
     // forming state), so the forming-drift-as-Info classification only applies
@@ -2215,8 +2220,8 @@ fn data_sanity_audit_treats_forming_candle_close_drift_as_info() {
         &cache,
         "yahoo-chart:ACLZ:1Month",
         &[
-            (prev_month.timestamp_millis(), 30.0, 31.0, 29.0, 30.0, 1.0),
-            (month_start.timestamp_millis(), 29.4, 30.6, 29.4, 25.5, 1.0),
+            (prev_month.unix_millis(), 30.0, 31.0, 29.0, 30.0, 1.0),
+            (month_start.unix_millis(), 29.4, 30.6, 29.4, 25.5, 1.0),
         ],
     );
 
@@ -2682,10 +2687,10 @@ fn data_sanity_repairs_carry_poison_and_rederives_higher_tfs() {
 fn large_time_gap_warns_on_dense_stall_but_not_illiquid_sparse_series() {
     let db_path = temp_db_path();
     let cache = SqliteCache::open(&db_path).unwrap();
-    let now = chrono::Utc::now();
-    let hour = chrono::Duration::hours(1);
-    let day = chrono::Duration::days(1);
-    let bar = |t: chrono::DateTime<chrono::Utc>| {
+    let now = ::time::OffsetDateTime::now_utc();
+    let hour = ::time::SignedDuration::hours(1);
+    let day = ::time::SignedDuration::days(1);
+    let bar = |t: ::time::OffsetDateTime| {
         format!(
             r#"{{"timestamp":"{}","open":10.0,"high":10.0,"low":10.0,"close":10.0,"volume":100.0}}"#,
             t.to_rfc3339()

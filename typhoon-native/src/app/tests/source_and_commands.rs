@@ -1,3 +1,5 @@
+use typhoon_engine::core::datetime::{TimestampExt, date_from_ymd, from_unix_millis};
+
 fn test_bar(ts_ms: i64) -> (i64, f64, f64, f64, f64, f64) {
     (ts_ms, 10.0, 11.0, 9.0, 10.5, 1000.0)
 }
@@ -201,7 +203,9 @@ fn restored_low_tf_equity_cache_key_does_not_probe_alpaca_assist() {
     let db_path = std::env::temp_dir().join(format!(
         "typhoon-low-tf-restored-cache-key-test-{}-{}.db",
         std::process::id(),
-        chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ::time::OffsetDateTime::now_utc()
+            .unix_nanos_i64()
+            .unwrap_or_default()
     ));
     let cache = SqliteCache::open(&db_path).unwrap();
     let dsm = typhoon_engine::core::data_source::DataSourceManager::default();
@@ -676,12 +680,13 @@ fn curated_known_splits_supply_wok_reverse_split() {
         (splits[0].pre_split_factor - 100.0).abs() < 1e-9,
         "1-for-100 reverse split → pre_split_factor 100"
     );
-    let expected_ts = chrono::NaiveDate::from_ymd_opt(2025, 12, 29)
+    let expected_ts = date_from_ymd(2025, 12, 29)
         .unwrap()
-        .and_hms_opt(0, 0, 0)
+        .with_hms(0, 0, 0)
+        .ok()
         .unwrap()
-        .and_utc()
-        .timestamp_millis();
+        .assume_utc()
+        .unix_millis();
     assert_eq!(
         splits[0].ex_ts_ms, expected_ts,
         "ex-date 2025-12-29 00:00 UTC"
@@ -699,12 +704,13 @@ fn curated_known_splits_supply_wok_reverse_split() {
         (hubc[0].pre_split_factor - 20.0).abs() < 1e-9,
         "1-for-20 reverse split → pre_split_factor 20"
     );
-    let hubc_ex = chrono::NaiveDate::from_ymd_opt(2026, 6, 8)
+    let hubc_ex = date_from_ymd(2026, 6, 8)
         .unwrap()
-        .and_hms_opt(0, 0, 0)
+        .with_hms(0, 0, 0)
+        .ok()
         .unwrap()
-        .and_utc()
-        .timestamp_millis();
+        .assume_utc()
+        .unix_millis();
     assert_eq!(hubc[0].ex_ts_ms, hubc_ex, "ex-date 2026-06-08 00:00 UTC");
 
     // End-to-end: the curated split, run through the same merge path as cached
@@ -822,7 +828,9 @@ fn chart_persists_merged_equity_bars_under_merged_cache_key() {
     let db_path = std::env::temp_dir().join(format!(
         "typhoon-merged-cache-test-{}-{}.db",
         std::process::id(),
-        chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ::time::OffsetDateTime::now_utc()
+            .unix_nanos_i64()
+            .unwrap_or_default()
     ));
     let cache = SqliteCache::open(&db_path).unwrap();
     let day = 86_400_000i64;
@@ -862,7 +870,9 @@ fn chart_merged_source_bar_counts_reports_available_input_sources() {
     let db_path = std::env::temp_dir().join(format!(
         "typhoon-merged-source-counts-test-{}-{}.db",
         std::process::id(),
-        chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ::time::OffsetDateTime::now_utc()
+            .unix_nanos_i64()
+            .unwrap_or_default()
     ));
     let cache = SqliteCache::open(&db_path).unwrap();
     cache
@@ -895,7 +905,9 @@ fn chart_source_override_loads_requested_provider_rows() {
     let db_path = std::env::temp_dir().join(format!(
         "typhoon-source-override-test-{}-{}.db",
         std::process::id(),
-        chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ::time::OffsetDateTime::now_utc()
+            .unix_nanos_i64()
+            .unwrap_or_default()
     ));
     let cache = SqliteCache::open(&db_path).unwrap();
     cache
@@ -937,22 +949,23 @@ fn prev_candle_levels_use_native_higher_timeframe_candles() {
     // previous = second-to-last native HTF bar, current = last native HTF bar — not
     // a re-aggregation of the host H1 chart bars, which for a 24/7 merged-source
     // xStock can miss the true weekly/daily high (the reported bug).
-    use chrono::{Duration, TimeZone, Utc};
     let db_path = std::env::temp_dir().join(format!(
         "typhoon-prev-levels-native-test-{}-{}.db",
         std::process::id(),
-        chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ::time::OffsetDateTime::now_utc()
+            .unix_nanos_i64()
+            .unwrap_or_default()
     ));
     let cache = SqliteCache::open(&db_path).unwrap();
-    let base = Utc.with_ymd_and_hms(2026, 6, 1, 0, 0, 0).unwrap();
-    let day = Duration::days(1);
-    let week = Duration::weeks(1);
+    let base = ::time::macros::datetime!(2026-06-01 00:00:00 UTC);
+    let day = ::time::SignedDuration::days(1);
+    let week = ::time::SignedDuration::weeks(1);
 
     // Native 1Day candles: highs 0.12 / 0.13 / 0.14 (closes ~0.10 to match host scale).
     let daily = serde_json::json!([
         {"timestamp": base.to_rfc3339(),         "open":0.10,"high":0.12,"low":0.090,"close":0.10,"volume":1.0},
         {"timestamp": (base+day).to_rfc3339(),   "open":0.10,"high":0.13,"low":0.095,"close":0.10,"volume":1.0},
-        {"timestamp": (base+day*2).to_rfc3339(), "open":0.10,"high":0.14,"low":0.100,"close":0.10,"volume":1.0},
+        {"timestamp": (base + day * 2i32).to_rfc3339(), "open":0.10,"high":0.14,"low":0.100,"close":0.10,"volume":1.0},
     ]);
     cache
         .put_bars("alpaca:WOK:1Day", &serde_json::to_string(&daily).unwrap())
@@ -962,7 +975,7 @@ fn prev_candle_levels_use_native_higher_timeframe_candles() {
     let weekly = serde_json::json!([
         {"timestamp": base.to_rfc3339(),          "open":0.10,"high":0.15,"low":0.080,"close":0.10,"volume":1.0},
         {"timestamp": (base+week).to_rfc3339(),   "open":0.10,"high":0.16,"low":0.085,"close":0.10,"volume":1.0},
-        {"timestamp": (base+week*2).to_rfc3339(), "open":0.10,"high":0.17,"low":0.090,"close":0.10,"volume":1.0},
+        {"timestamp": (base + week * 2i32).to_rfc3339(), "open":0.10,"high":0.17,"low":0.090,"close":0.10,"volume":1.0},
     ]);
     cache
         .put_bars("alpaca:WOK:1Week", &serde_json::to_string(&weekly).unwrap())
@@ -976,7 +989,7 @@ fn prev_candle_levels_use_native_higher_timeframe_candles() {
     // from re-aggregating these host bars.
     for i in 0..5i64 {
         chart.bars.push(Bar {
-            ts_ms: (base + Duration::hours(i)).timestamp_millis(),
+            ts_ms: (base + ::time::SignedDuration::hours(i)).unix_millis(),
             open: 0.10,
             high: 0.105,
             low: 0.095,
@@ -1015,7 +1028,9 @@ fn chart_materializes_merged_equity_cache_from_provider_rows() {
     let db_path = std::env::temp_dir().join(format!(
         "typhoon-merged-materialize-test-{}-{}.db",
         std::process::id(),
-        chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ::time::OffsetDateTime::now_utc()
+            .unix_nanos_i64()
+            .unwrap_or_default()
     ));
     let cache = SqliteCache::open(&db_path).unwrap();
     cache
@@ -1061,7 +1076,9 @@ fn chart_equity_merge_does_not_pin_to_stale_trusted_intraday_rows() {
     let db_path = std::env::temp_dir().join(format!(
         "typhoon-merged-stale-trusted-test-{}-{}.db",
         std::process::id(),
-        chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ::time::OffsetDateTime::now_utc()
+            .unix_nanos_i64()
+            .unwrap_or_default()
     ));
     let cache = SqliteCache::open(&db_path).unwrap();
     let hour = 3_600_000i64;
@@ -1071,7 +1088,7 @@ fn chart_equity_merge_does_not_pin_to_stale_trusted_intraday_rows() {
     let stale_trusted: Vec<serde_json::Value> = (0..32i64)
         .map(|i| {
             serde_json::json!({
-                "timestamp": chrono::DateTime::from_timestamp_millis(stale_base + i * hour).unwrap().to_rfc3339(),
+                "timestamp": from_unix_millis(stale_base + i * hour).unwrap().to_rfc3339(),
                 "open": 0.60, "high": 0.70, "low": 0.50, "close": 0.65, "volume": 100.0
             })
         })
@@ -1086,7 +1103,7 @@ fn chart_equity_merge_does_not_pin_to_stale_trusted_intraday_rows() {
     let fresh_depth: Vec<serde_json::Value> = (0..32i64)
         .map(|i| {
             serde_json::json!({
-                "timestamp": chrono::DateTime::from_timestamp_millis(fresh_base + i * hour).unwrap().to_rfc3339(),
+                "timestamp": from_unix_millis(fresh_base + i * hour).unwrap().to_rfc3339(),
                 "open": 0.70, "high": 0.80, "low": 0.60, "close": 0.75, "volume": 1000.0
             })
         })
@@ -1115,17 +1132,18 @@ fn chart_equity_merge_4hour_corrects_wick_spike_via_synthesized_yahoo_corroborat
     // The merge now aggregates cached Yahoo 1h bars into a 4h corroborator, and
     // the outlier check compares the high (not just the close) — so a lone wick
     // spike on the trusted 4h feed is pulled back to the corroborated value.
-    use chrono::{TimeZone, Utc};
     let db_path = std::env::temp_dir().join(format!(
         "typhoon-merged-4h-corroborate-test-{}-{}.db",
         std::process::id(),
-        chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ::time::OffsetDateTime::now_utc()
+            .unix_nanos_i64()
+            .unwrap_or_default()
     ));
     let cache = SqliteCache::open(&db_path).unwrap();
 
-    let base = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
-    let four_h = chrono::Duration::hours(4);
-    let one_h = chrono::Duration::hours(1);
+    let base = ::time::macros::datetime!(2026-01-01 00:00:00 UTC);
+    let four_h = ::time::SignedDuration::hours(4);
+    let one_h = ::time::SignedDuration::hours(1);
     let n: i64 = 60;
 
     // Alpaca (trusted) 4h bars: flat ~0.10, except the final bar carries a bad
@@ -1178,16 +1196,17 @@ fn chart_equity_merge_1hour_self_heals_stalled_native_from_15min() {
     // unions it in: native wins every overlap bucket, derived fills the hole — so
     // the merged 1Hour is gapless and the MTF overlay no longer paints a flat
     // segment then a vertical catch-up.
-    use chrono::{TimeZone, Utc};
     let db_path = std::env::temp_dir().join(format!(
         "typhoon-merged-1h-selfheal-test-{}-{}.db",
         std::process::id(),
-        chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ::time::OffsetDateTime::now_utc()
+            .unix_nanos_i64()
+            .unwrap_or_default()
     ));
     let cache = SqliteCache::open(&db_path).unwrap();
-    let base = Utc.with_ymd_and_hms(2024, 1, 1, 0, 0, 0).unwrap();
-    let hour = chrono::Duration::hours(1);
-    let min = chrono::Duration::minutes(1);
+    let base = ::time::macros::datetime!(2024-01-01 00:00:00 UTC);
+    let hour = ::time::SignedDuration::hours(1);
+    let min = ::time::SignedDuration::minutes(1);
 
     // Native 1Hour: hours 0..=20 then STOPS (close 100 to tell it apart).
     let native: Vec<serde_json::Value> = (0..=20i64)
@@ -1223,7 +1242,7 @@ fn chart_equity_merge_1hour_self_heals_stalled_native_from_15min() {
     let merged = chart_load_merged_equity_bars_from_cache(&cache, "HEAL", "1Hour");
     let by_hour: std::collections::HashMap<i64, &Bar> = merged
         .iter()
-        .map(|b| ((b.ts_ms - base.timestamp_millis()) / 3_600_000, b))
+        .map(|b| ((b.ts_ms - base.unix_millis()) / 3_600_000, b))
         .collect();
 
     // Gapless: every hour 0..40 present (was a 19-hour hole at hours 21..39).
@@ -1257,17 +1276,18 @@ fn chart_loads_merged_weekly_from_corrected_daily_bars() {
     // weekly aggregation of the already-adjudicated daily Merged bars, matching
     // TradingView-style HTF construction instead of trusting a separate bad W1
     // provider row.
-    use chrono::{TimeZone, Utc};
     let db_path = std::env::temp_dir().join(format!(
         "typhoon-merged-weekly-from-daily-test-{}-{}.db",
         std::process::id(),
-        chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ::time::OffsetDateTime::now_utc()
+            .unix_nanos_i64()
+            .unwrap_or_default()
     ));
     let cache = SqliteCache::open(&db_path).unwrap();
 
-    let day = chrono::Duration::days(1);
-    let week = chrono::Duration::weeks(1);
-    let base = Utc.with_ymd_and_hms(2026, 6, 1, 0, 0, 0).unwrap();
+    let day = ::time::SignedDuration::days(1);
+    let week = ::time::SignedDuration::weeks(1);
+    let base = ::time::macros::datetime!(2026-06-01 00:00:00 UTC);
 
     let alpaca_daily: Vec<serde_json::Value> = (0..10i64)
         .map(|i| {
@@ -1327,18 +1347,16 @@ fn chart_loads_merged_weekly_from_corrected_daily_bars() {
 
 #[test]
 fn chart_merged_equity_low_timeframes_ignore_provider_assist_rows() {
-    use chrono::TimeZone;
-
     let db_path = std::env::temp_dir().join(format!(
         "typhoon-merged-lowtf-assist-test-{}-{}.db",
         std::process::id(),
-        chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ::time::OffsetDateTime::now_utc()
+            .unix_nanos_i64()
+            .unwrap_or_default()
     ));
     let cache = SqliteCache::open(&db_path).unwrap();
-    let base = chrono::Utc
-        .with_ymd_and_hms(2026, 6, 12, 13, 30, 0)
-        .unwrap();
-    let minute = chrono::Duration::minutes(1);
+    let base = ::time::macros::datetime!(2026-06-12 13:30:00 UTC);
+    let minute = ::time::SignedDuration::minutes(1);
 
     let assist_bars: Vec<serde_json::Value> = (0..20i64)
         .map(|i| {
@@ -1393,7 +1411,9 @@ fn chart_mtf_overlays_load_from_merged_cache_rows() {
     let db_path = std::env::temp_dir().join(format!(
         "typhoon-merged-mtf-overlay-test-{}-{}.db",
         std::process::id(),
-        chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ::time::OffsetDateTime::now_utc()
+            .unix_nanos_i64()
+            .unwrap_or_default()
     ));
     let cache = SqliteCache::open(&db_path).unwrap();
     let hour = 3_600_000i64;
@@ -1451,7 +1471,9 @@ fn chart_ensures_mql_mtf_overlays_for_render_from_cache() {
     let db_path = std::env::temp_dir().join(format!(
         "typhoon-render-mtf-overlay-test-{}-{}.db",
         std::process::id(),
-        chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ::time::OffsetDateTime::now_utc()
+            .unix_nanos_i64()
+            .unwrap_or_default()
     ));
     let cache = SqliteCache::open(&db_path).unwrap();
     let hour = 3_600_000i64;
@@ -2254,16 +2276,17 @@ fn merged_base_memo_scopes_by_cache_not_across_symbols() {
     // burst don't each rebuild it. The memo MUST key on the cache's db_path: two
     // independent caches holding the same symbol with different daily history must
     // never serve each other a memoized base.
-    use chrono::{TimeZone, Utc};
-    let day = chrono::Duration::days(1);
-    let base = Utc.with_ymd_and_hms(2026, 6, 1, 0, 0, 0).unwrap();
+    let day = ::time::SignedDuration::days(1);
+    let base = ::time::macros::datetime!(2026-06-01 00:00:00 UTC);
 
     let make_cache = |tag: &str, close: f64| {
         let db_path = std::env::temp_dir().join(format!(
             "typhoon-merged-base-memo-{}-{}-{}.db",
             tag,
             std::process::id(),
-            chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
+            ::time::OffsetDateTime::now_utc()
+                .unix_nanos_i64()
+                .unwrap_or_default()
         ));
         let cache = SqliteCache::open(&db_path).unwrap();
         let daily: Vec<serde_json::Value> = (0..14i64)

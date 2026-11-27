@@ -4,6 +4,7 @@
 //! No API key needed. No geo-restrictions.
 //! History: BTC from 2013, ETH from 2016, most alts from 2017+.
 
+use crate::core::datetime::TimestampExt;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -493,7 +494,7 @@ fn parse_kraken_ohlc_response(
                 if ts_ms < start_ms || ts_ms > end_ms {
                     continue;
                 }
-                let Some(dt) = chrono::DateTime::from_timestamp(ts, 0) else {
+                let Some(dt) = ::time::OffsetDateTime::from_unix_timestamp(ts).ok() else {
                     continue;
                 };
                 let open = parse_kraken_number(&k[1]).unwrap_or(0.0);

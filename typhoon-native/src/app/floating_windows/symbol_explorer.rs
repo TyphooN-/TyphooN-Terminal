@@ -19,11 +19,13 @@ impl TyphooNApp {
                 && self.kraken_scrape_xstocks
                 && self.kraken_equity_universe_symbols.is_empty()
                 && (!self.kraken_equity_universe_requested
-                    || chrono::Utc::now().timestamp() >= self.kraken_equity_universe_retry_after_ts)
+                    || ::time::OffsetDateTime::now_utc().unix_timestamp()
+                        >= self.kraken_equity_universe_retry_after_ts)
             {
                 let _ = self.broker_tx.send(BrokerCmd::KrakenFetchEquityUniverse);
                 self.kraken_equity_universe_requested = true;
-                self.kraken_equity_universe_retry_after_ts = chrono::Utc::now().timestamp() + 120;
+                self.kraken_equity_universe_retry_after_ts =
+                    ::time::OffsetDateTime::now_utc().unix_timestamp() + 120;
             }
             if self.kraken_enabled
                 && self.kraken_scrape_futures

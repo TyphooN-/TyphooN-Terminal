@@ -175,7 +175,7 @@ fn persistence_round_trip() {
 #[tokio::test]
 async fn restore_in_flight_cooldown_blocks_acquire() {
     let tmp = tempfile::NamedTempFile::new().expect("tempfile");
-    let now_unix = chrono::Utc::now().timestamp();
+    let now_unix = ::time::OffsetDateTime::now_utc().unix_timestamp();
     let state = PersistedState {
         cooldown_until_unix: now_unix + 300,
         consecutive: 2,
@@ -198,7 +198,7 @@ async fn restore_in_flight_cooldown_blocks_acquire() {
 #[tokio::test]
 async fn restore_clamps_checkpoint_to_discovered_ceiling_during_cooldown() {
     let tmp = tempfile::NamedTempFile::new().expect("tempfile");
-    let now_unix = chrono::Utc::now().timestamp();
+    let now_unix = ::time::OffsetDateTime::now_utc().unix_timestamp();
     let state = PersistedState {
         cooldown_until_unix: now_unix + 300,
         consecutive: 1,
@@ -225,7 +225,7 @@ async fn restore_clamps_checkpoint_to_discovered_ceiling_during_cooldown() {
 #[tokio::test]
 async fn restore_skips_expired_cooldown() {
     let tmp = tempfile::NamedTempFile::new().expect("tempfile");
-    let now_unix = chrono::Utc::now().timestamp();
+    let now_unix = ::time::OffsetDateTime::now_utc().unix_timestamp();
     let state = PersistedState {
         cooldown_until_unix: now_unix - 60,
         consecutive: 1,
@@ -247,7 +247,7 @@ async fn restore_skips_expired_cooldown() {
 #[tokio::test]
 async fn expired_rate_limit_persistence_does_not_freeze_aimd_ceiling() {
     let tmp = tempfile::NamedTempFile::new().expect("tempfile");
-    let now_unix = chrono::Utc::now().timestamp();
+    let now_unix = ::time::OffsetDateTime::now_utc().unix_timestamp();
     let state = PersistedState {
         cooldown_until_unix: now_unix - 60,
         consecutive: 0,
@@ -276,7 +276,7 @@ async fn expired_rate_limit_persistence_does_not_freeze_aimd_ceiling() {
 #[tokio::test]
 async fn stale_high_checkpoint_does_not_restart_at_cloudflare_ban_rate() {
     let tmp = tempfile::NamedTempFile::new().expect("tempfile");
-    let now_unix = chrono::Utc::now().timestamp();
+    let now_unix = ::time::OffsetDateTime::now_utc().unix_timestamp();
     let state = PersistedState {
         cooldown_until_unix: now_unix - 60,
         consecutive: 0,
@@ -309,7 +309,7 @@ async fn stale_checkpoint_above_lowered_ceiling_reprobes_from_floor() {
     // 40 ceiling → blast 40 req/s on launch. The persisted rate is above the
     // ceiling, so it must be discarded and re-probed from refill_per_sec.
     let tmp = tempfile::NamedTempFile::new().expect("tempfile");
-    let now_unix = chrono::Utc::now().timestamp();
+    let now_unix = ::time::OffsetDateTime::now_utc().unix_timestamp();
     let state = PersistedState {
         cooldown_until_unix: now_unix - 60,
         consecutive: 0,
@@ -336,7 +336,7 @@ async fn stale_checkpoint_above_lowered_ceiling_reprobes_from_floor() {
 #[tokio::test]
 async fn expired_cooldown_keeps_recent_discovered_ceiling_learning() {
     let tmp = tempfile::NamedTempFile::new().expect("tempfile");
-    let now_unix = chrono::Utc::now().timestamp();
+    let now_unix = ::time::OffsetDateTime::now_utc().unix_timestamp();
     let state = PersistedState {
         cooldown_until_unix: now_unix - 60,
         consecutive: 1,
@@ -373,7 +373,7 @@ async fn expired_cooldown_keeps_recent_discovered_ceiling_learning() {
 #[tokio::test]
 async fn recent_floor_checkpoint_restores_near_discovered_ceiling() {
     let tmp = tempfile::NamedTempFile::new().expect("tempfile");
-    let now_unix = chrono::Utc::now().timestamp();
+    let now_unix = ::time::OffsetDateTime::now_utc().unix_timestamp();
     let state = PersistedState {
         cooldown_until_unix: now_unix - 60,
         consecutive: 1,
@@ -608,7 +608,7 @@ async fn aimd_checkpoint_persists_on_clean_increase_without_tuned_rate() {
 #[tokio::test]
 async fn aimd_restores_recent_checkpoint_rate_without_converging() {
     let tmp = tempfile::NamedTempFile::new().expect("tempfile");
-    let now_unix = chrono::Utc::now().timestamp();
+    let now_unix = ::time::OffsetDateTime::now_utc().unix_timestamp();
     let persisted = PersistedState {
         cooldown_until_unix: 0,
         consecutive: 1,

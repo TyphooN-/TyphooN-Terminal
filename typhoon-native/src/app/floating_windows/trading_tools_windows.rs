@@ -1,5 +1,6 @@
 use super::*;
 use typhoon_engine::broker::capabilities::{MarketDataProvenance, MarketDataTransport};
+use typhoon_engine::core::datetime::TimestampExt;
 
 /// DOM/Bookmap provider badge. Parses the normalized `source`/`transport`
 /// provenance (ADR-129 capability model) into typed `OrderBroker` +
@@ -574,7 +575,7 @@ impl TyphooNApp {
                                 }
                                 if ui.button("L3 Demo (entitled sim)").clicked() && !dom_sym.is_empty() {
                                     self.kraken_l3_status = format!("L3 demo active for {} (simulated per-order depth — assume entitlements)", dom_sym);
-                                    let now_s = chrono::Utc::now().timestamp_millis() as f64 / 1000.0;
+                                    let now_s = ::time::OffsetDateTime::now_utc().unix_millis() as f64 / 1000.0;
                                     // Sample L3-style data to exercise parser, Bookmap L3 viz, selected-order header details, and age coloring.
                                     let prov = MarketDataProvenance::new(
                                         OrderBroker::Kraken,

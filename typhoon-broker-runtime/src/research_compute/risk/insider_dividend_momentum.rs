@@ -14,7 +14,7 @@ pub(super) fn handle_insider_dividend_momentum_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let mut trades: Vec<research::InsiderTrade> = Vec::new();
                 if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                     if let Ok(conn) = cache.connection() {
@@ -37,7 +37,7 @@ pub(super) fn handle_insider_dividend_momentum_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let mut divs: Vec<research::DividendRecord> = Vec::new();
                 if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                     if let Ok(conn) = cache.connection() {
@@ -55,7 +55,7 @@ pub(super) fn handle_insider_dividend_momentum_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let mut statements = research::FinancialStatements::default();
                 let mut surprises: Vec<research::EarningsSurprise> = Vec::new();
                 if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
@@ -81,7 +81,7 @@ pub(super) fn handle_insider_dividend_momentum_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let mut sectors: Vec<research::SectorPerformance> = Vec::new();
                 if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                     if let Ok(conn) = cache.connection() {
@@ -104,7 +104,7 @@ pub(super) fn handle_insider_dividend_momentum_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let mut actions: Vec<research::RatingChange> = Vec::new();
                 if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                     if let Ok(conn) = cache.connection() {

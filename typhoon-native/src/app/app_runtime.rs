@@ -167,7 +167,11 @@ impl eframe::App for TyphooNApp {
         if self.cached_alpaca_sync_state_rev != Some(self.bg_rev) {
             let previous = std::mem::take(&mut self.cached_alpaca_sync_state);
             let mut rebuilt = self.build_alpaca_cache_state_map();
-            merge_recent_sync_overrides(&mut rebuilt, &previous, chrono::Utc::now().timestamp());
+            merge_recent_sync_overrides(
+                &mut rebuilt,
+                &previous,
+                ::time::OffsetDateTime::now_utc().unix_timestamp(),
+            );
             self.cached_alpaca_sync_state = rebuilt;
             self.cached_alpaca_sync_state_rev = Some(self.bg_rev);
         }
@@ -353,15 +357,11 @@ impl eframe::App for TyphooNApp {
                 >= std::time::Duration::from_secs(60)
             {
                 self.weekend_crypto_last_sync = now_instant;
-                let now_utc = chrono::Utc::now();
-                let eastern = now_utc.with_timezone(
-                    &chrono::FixedOffset::west_opt(5 * 3600)
-                        .unwrap_or_else(|| chrono::FixedOffset::east_opt(0).unwrap()),
-                );
-                use chrono::Datelike;
+                let now_utc = ::time::OffsetDateTime::now_utc();
+                let eastern = now_utc.to_offset(::time::macros::offset!(-5));
                 let is_weekend = matches!(
                     eastern.weekday(),
-                    chrono::Weekday::Sat | chrono::Weekday::Sun
+                    ::time::Weekday::Saturday | ::time::Weekday::Sunday
                 );
                 if is_weekend {
                     let mut crypto_syms: Vec<String> = [

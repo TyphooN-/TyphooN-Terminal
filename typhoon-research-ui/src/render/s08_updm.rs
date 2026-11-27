@@ -1452,8 +1452,8 @@ pub fn render_dividend_history(ui: &mut egui::Ui, rows: &[DividendRecord]) {
         );
     } else {
         // Summary line: TTM dividend sum + count
-        let ttm_cut = (chrono::Utc::now() - chrono::Duration::days(365))
-            .format("%Y-%m-%d")
+        let ttm_cut = (::time::OffsetDateTime::now_utc() - ::time::SignedDuration::days(365))
+            .date()
             .to_string();
         let ttm_sum: f64 = rows
             .iter()

@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::datetime::parse_iso_date;
 
 /// DIVACC — dividend growth acceleration using annualized dividend buckets.
 pub fn compute_divacc_snapshot(
@@ -389,9 +390,7 @@ fn normalize_short_interest_history_date(raw: &str) -> Option<String> {
         return None;
     }
     let cand = &trimmed[..10];
-    chrono::NaiveDate::parse_from_str(cand, "%Y-%m-%d")
-        .ok()
-        .map(|_| cand.to_string())
+    parse_iso_date(cand).ok().map(|_| cand.to_string())
 }
 
 fn same_short_interest_point(a: &ShortInterestHistoryPoint, b: &ShortInterestHistoryPoint) -> bool {
@@ -482,20 +481,20 @@ fn short_interest_delta_context(
     lookback_days: i64,
 ) -> Option<ShortInterestDeltaContext> {
     let ref_date = normalize_short_interest_history_date(as_of)
-        .and_then(|d| chrono::NaiveDate::parse_from_str(&d, "%Y-%m-%d").ok())
+        .and_then(|d| parse_iso_date(&d).ok())
         .or_else(|| {
             rows.iter()
                 .rev()
                 .find_map(|row| normalize_short_interest_history_date(&row.as_of))
-                .and_then(|d| chrono::NaiveDate::parse_from_str(&d, "%Y-%m-%d").ok())
+                .and_then(|d| parse_iso_date(&d).ok())
         })?;
 
-    let min_date = ref_date - chrono::Duration::days(lookback_days.max(1));
-    let mut window: Vec<(chrono::NaiveDate, &ShortInterestHistoryPoint)> = rows
+    let min_date = ref_date - ::time::SignedDuration::days(lookback_days.max(1));
+    let mut window: Vec<(::time::Date, &ShortInterestHistoryPoint)> = rows
         .iter()
         .filter_map(|row| {
             let parsed = normalize_short_interest_history_date(&row.as_of)
-                .and_then(|d| chrono::NaiveDate::parse_from_str(&d, "%Y-%m-%d").ok())?;
+                .and_then(|d| parse_iso_date(&d).ok())?;
             if parsed < min_date || parsed > ref_date {
                 None
             } else {
@@ -720,9 +719,7 @@ fn normalize_insider_trade_date(raw: &str) -> Option<String> {
         return None;
     }
     let cand = &trimmed[..10];
-    chrono::NaiveDate::parse_from_str(cand, "%Y-%m-%d")
-        .ok()
-        .map(|_| cand.to_string())
+    parse_iso_date(cand).ok().map(|_| cand.to_string())
 }
 
 #[derive(Debug, Clone)]
@@ -749,9 +746,9 @@ fn insider_concentration_context(
     #[derive(Debug, Clone)]
     struct LatestHolding {
         reporter_display: String,
-        effective_date: chrono::NaiveDate,
+        effective_date: ::time::Date,
         effective_date_str: String,
-        filing_date: Option<chrono::NaiveDate>,
+        filing_date: Option<::time::Date>,
         shares_owned_after: f64,
     }
 
@@ -772,13 +769,11 @@ fn insider_concentration_context(
         let Some(effective_date_str) = effective_date_str else {
             continue;
         };
-        let Some(effective_date) =
-            chrono::NaiveDate::parse_from_str(&effective_date_str, "%Y-%m-%d").ok()
-        else {
+        let Some(effective_date) = parse_iso_date(&effective_date_str).ok() else {
             continue;
         };
-        let filing_date = normalize_insider_trade_date(&trade.filing_date)
-            .and_then(|d| chrono::NaiveDate::parse_from_str(&d, "%Y-%m-%d").ok());
+        let filing_date =
+            normalize_insider_trade_date(&trade.filing_date).and_then(|d| parse_iso_date(&d).ok());
         trade_rows_used += 1;
 
         let entry = LatestHolding {

@@ -1,4 +1,5 @@
 use super::*;
+use typhoon_engine::core::datetime::{TimestampExt, parse_iso_date};
 
 const SEC_CACHE_HEAVY_SYNC_MIN_REBUILD_INTERVAL: std::time::Duration =
     std::time::Duration::from_secs(30);
@@ -990,8 +991,12 @@ impl TyphooNApp {
                 .replace('\n', "\\n")
         };
 
-        let now = chrono::Utc::now();
-        let dtstamp = now.format("%Y%m%dT%H%M%SZ").to_string();
+        let now = ::time::OffsetDateTime::now_utc();
+        let dtstamp = now
+            .format(::time::macros::format_description!(
+                "[year][month][day]T[hour][minute][second]Z"
+            ))
+            .unwrap_or_default();
 
         for r in rows {
             let src_ok = match source_filter {
@@ -1010,14 +1015,19 @@ impl TyphooNApp {
             }
 
             // Parse date to YYYYMMDD for DTSTART;VALUE=DATE
-            let date_compact = match chrono::NaiveDate::parse_from_str(&r.date, "%Y-%m-%d") {
-                Ok(d) => d.format("%Y%m%d").to_string(),
+            let date_compact = match parse_iso_date(&r.date) {
+                Ok(d) => d
+                    .format(::time::macros::format_description!("[year][month][day]"))
+                    .unwrap_or_default(),
                 Err(_) => continue, // skip un-parseable rows
             };
-            let next_day = chrono::NaiveDate::parse_from_str(&r.date, "%Y-%m-%d")
+            let next_day = parse_iso_date(&r.date)
                 .ok()
-                .and_then(|d| d.succ_opt())
-                .map(|d| d.format("%Y%m%d").to_string())
+                .and_then(|d| d.next_day())
+                .map(|d| {
+                    d.format(::time::macros::format_description!("[year][month][day]"))
+                        .unwrap_or_default()
+                })
                 .unwrap_or_else(|| date_compact.clone());
 
             let uid = format!(
@@ -1078,7 +1088,7 @@ impl TyphooNApp {
         let _ = writeln!(
             out,
             "Exported: {}",
-            chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ")
+            ::time::OffsetDateTime::now_utc().to_rfc3339_seconds_z()
         );
         if let Some(id) = session_id {
             if !id.is_empty() {
@@ -1103,7 +1113,11 @@ impl TyphooNApp {
         let default_name = format!(
             "{}_session_{}.md",
             provider,
-            chrono::Utc::now().format("%Y%m%d_%H%M%S")
+            ::time::OffsetDateTime::now_utc()
+                .format(::time::macros::format_description!(
+                    "[year][month][day]_[hour][minute][second]"
+                ))
+                .unwrap_or_default()
         );
         let picked = rfd::FileDialog::new()
             .add_filter("Markdown", &["md"])
@@ -1205,7 +1219,7 @@ impl TyphooNApp {
         found.sort_by(|a, b| b.1.cmp(&a.1));
         self.screenshots_list = found;
         self.screenshots_sorted_indices.invalidate();
-        self.screenshots_last_refresh = chrono::Utc::now().timestamp();
+        self.screenshots_last_refresh = ::time::OffsetDateTime::now_utc().unix_timestamp();
     }
 }
 

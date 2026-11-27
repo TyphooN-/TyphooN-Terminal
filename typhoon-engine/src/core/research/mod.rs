@@ -14,6 +14,7 @@
 //! the APIs once per scrape cycle — the DES/PEERS/EARNINGS/PRESS/SENTIMENT/
 //! TRANSCRIPTS windows read from cache first and fall back to live fetch.
 
+use crate::core::datetime::parse_iso_date;
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
@@ -347,36 +348,33 @@ pub struct SymbolExpirationsSnapshot {
 
 /// True for the 3rd Friday of the month (canonical monthly equity-option
 /// expiration in US markets).
-pub fn is_third_friday(date: &chrono::NaiveDate) -> bool {
-    use chrono::Datelike;
-    date.weekday() == chrono::Weekday::Fri && (15..=21).contains(&date.day())
+pub fn is_third_friday(date: &::time::Date) -> bool {
+    date.weekday() == ::time::Weekday::Friday && (15..=21).contains(&date.day())
 }
 
 /// True for the 3rd Friday of March/June/September/December — the CBOE
 /// "triple witching" dates where stock options, stock-index options, and
 /// stock-index futures expire simultaneously.
-pub fn is_triple_witching(date: &chrono::NaiveDate) -> bool {
-    use chrono::Datelike;
-    matches!(date.month(), 3 | 6 | 9 | 12) && is_third_friday(date)
+pub fn is_triple_witching(date: &::time::Date) -> bool {
+    matches!(date.month() as u8, 3 | 6 | 9 | 12) && is_third_friday(date)
 }
 
 /// Classify an expiration date into one of: WEEKLY / MONTHLY / QUARTERLY /
 /// TRIPLE_WITCHING / LEAPS. `reference_year` is the current year; an
 /// expiration more than ~9 months after the reference year's January 3rd-
 /// Friday is considered LEAPS.
-pub fn classify_expiration(date: &chrono::NaiveDate, reference: &chrono::NaiveDate) -> String {
-    use chrono::Datelike;
+pub fn classify_expiration(date: &::time::Date, reference: &::time::Date) -> String {
     if is_triple_witching(date) {
         return "TRIPLE_WITCHING".to_string();
     }
     // LEAPS: more than ~9 months out (typically January expirations 1-2 years ahead)
-    let days_out = (date.num_days_from_ce() - reference.num_days_from_ce()).max(0);
+    let days_out = (*date - *reference).whole_days().max(0);
     if days_out > 270 && is_third_friday(date) {
         return "LEAPS".to_string();
     }
     // Quarterly: last trading day of March/June/September/December (non-triple-witching
     // monthly in those months is classified QUARTERLY)
-    if matches!(date.month(), 3 | 6 | 9 | 12) && is_third_friday(date) {
+    if matches!(date.month() as u8, 3 | 6 | 9 | 12) && is_third_friday(date) {
         return "QUARTERLY".to_string();
     }
     if is_third_friday(date) {
@@ -387,30 +385,27 @@ pub fn classify_expiration(date: &chrono::NaiveDate, reference: &chrono::NaiveDa
 
 /// Generate Tier 1 offline market calendar entries for the next `horizon_days`
 /// from `from_date`. Emits every Friday within the horizon, classified.
-pub fn compute_market_calendar(
-    from_date: chrono::NaiveDate,
-    horizon_days: u32,
-) -> Vec<CalendarExpiry> {
-    use chrono::{Datelike, Duration, Weekday};
+pub fn compute_market_calendar(from_date: ::time::Date, horizon_days: u32) -> Vec<CalendarExpiry> {
+    use ::time::Weekday;
     let mut out = Vec::new();
     let mut cursor = from_date;
     // Advance to the next Friday (including today if today is Friday)
-    while cursor.weekday() != Weekday::Fri {
-        cursor += Duration::days(1);
+    while cursor.weekday() != Weekday::Friday {
+        cursor += ::time::SignedDuration::days(1);
     }
-    let end = from_date + Duration::days(horizon_days as i64);
+    let end = from_date + ::time::SignedDuration::days(horizon_days as i64);
     while cursor <= end {
         let expiry_type = classify_expiration(&cursor, &from_date);
         let is_tw = expiry_type == "TRIPLE_WITCHING";
-        let days_from_now = (cursor.num_days_from_ce() - from_date.num_days_from_ce()) as i64;
+        let days_from_now = (cursor - from_date).whole_days();
         out.push(CalendarExpiry {
-            date: cursor.format("%Y-%m-%d").to_string(),
+            date: cursor.to_string(),
             weekday: "Friday".to_string(),
             days_from_now,
             expiry_type,
             is_triple_witching: is_tw,
         });
-        cursor += Duration::days(7);
+        cursor += ::time::SignedDuration::days(7);
     }
     out
 }
@@ -421,7 +416,6 @@ pub fn compute_symbol_expirations(
     conn: &Connection,
     symbol: &str,
 ) -> Result<SymbolExpirationsSnapshot, String> {
-    use chrono::NaiveDate;
     let chain = match get_options_chain(conn, symbol)? {
         Some(c) => c,
         None => {
@@ -432,11 +426,11 @@ pub fn compute_symbol_expirations(
             });
         }
     };
-    let reference = chrono::Utc::now().date_naive();
+    let reference = ::time::OffsetDateTime::now_utc().date();
     let mut expirations: Vec<SymbolExpiration> = Vec::with_capacity(chain.expirations.len());
     let mut next_tw = String::new();
     for e in &chain.expirations {
-        let parsed = match NaiveDate::parse_from_str(&e.expiration, "%Y-%m-%d") {
+        let parsed = match parse_iso_date(&e.expiration) {
             Ok(d) => d,
             Err(_) => continue,
         };

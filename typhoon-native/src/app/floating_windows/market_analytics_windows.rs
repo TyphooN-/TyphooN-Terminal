@@ -1,4 +1,5 @@
 use super::*;
+use typhoon_engine::core::datetime::{from_unix_millis, parse_iso_date};
 
 impl TyphooNApp {
     pub(super) fn render_market_analytics_windows(&mut self, ctx: &egui::Context) {
@@ -419,10 +420,10 @@ impl TyphooNApp {
                                                                     .map(|r| r.last)
                                                                     .unwrap_or(0.0)
                                                             }).unwrap_or(0.0);
-                                                            let days_to_exp = chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok()
+                                                            let days_to_exp = parse_iso_date(date).ok()
                                                                 .map(|exp| {
-                                                                    let today = chrono::Utc::now().date_naive();
-                                                                    (exp - today).num_days().max(1) as f64
+                                                                    let today = ::time::OffsetDateTime::now_utc().date();
+                                                                    (exp - today).whole_days().max(1) as f64
                                                                 }).unwrap_or(30.0);
                                                             let t_years = days_to_exp / 365.0;
                                                             let r = 0.05; // risk-free rate estimate
@@ -478,10 +479,13 @@ impl TyphooNApp {
                             let mut monthly: std::collections::HashMap<u32, Vec<f64>> =
                                 std::collections::HashMap::new();
                             for w in chart.bars.windows(2) {
-                                let dt = chrono::DateTime::from_timestamp_millis(w[1].ts_ms);
+                                let dt = from_unix_millis(w[1].ts_ms);
                                 if let Some(dt) = dt {
-                                    let month =
-                                        dt.format("%m").to_string().parse::<u32>().unwrap_or(0);
+                                    let month = dt
+                                        .format(::time::macros::format_description!("[month]"))
+                                        .unwrap_or_default()
+                                        .parse::<u32>()
+                                        .unwrap_or(0);
                                     let ret = (w[1].close - w[0].close) / w[0].close * 100.0;
                                     monthly.entry(month).or_default().push(ret);
                                 }

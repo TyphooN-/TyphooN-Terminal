@@ -1,4 +1,5 @@
 use super::super::*;
+use typhoon_engine::core::datetime::parse_iso_date;
 
 impl TyphooNApp {
     pub(super) fn handle_fundamental_event_command(&mut self, cmd_upper: &str) -> bool {
@@ -156,7 +157,7 @@ impl TyphooNApp {
                     .unwrap_or_default();
                 if !sym.is_empty() {
                     // Fetch Alpaca equity options
-                    let expiry = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                    let expiry = ::time::OffsetDateTime::now_utc().date().to_string();
                     let _ = self.broker_tx.send(BrokerCmd::GetOptionsChain {
                         symbol: sym.clone(),
                         expiry,
@@ -310,8 +311,8 @@ impl TyphooNApp {
                 // Comprehensive upcoming events view for actively traded symbols.
                 // Aggregates earnings / ex-dividend / dividend-payment dates from
                 // fundamentals, tags each row by broker tradeability (Alpaca / Kraken).
-                use chrono::NaiveDate;
-                let today = chrono::Utc::now().date_naive();
+                use ::time::Date;
+                let today = ::time::OffsetDateTime::now_utc().date();
 
                 // Active symbol sets (bare tickers, uppercased).
                 let alpaca_syms: std::collections::HashSet<String> = self
@@ -321,10 +322,16 @@ impl TyphooNApp {
                     .collect();
                 let kraken_syms = self.kraken_scope_symbols();
 
-                let parse_date = |s: &str| -> Option<NaiveDate> {
-                    NaiveDate::parse_from_str(s, "%Y-%m-%d")
+                let parse_date = |s: &str| -> Option<Date> {
+                    parse_iso_date(s).ok().or_else(|| {
+                        Date::parse(
+                            s,
+                            ::time::macros::format_description!(
+                                "[year]/[month padding:none]/[day padding:none]"
+                            ),
+                        )
                         .ok()
-                        .or_else(|| NaiveDate::parse_from_str(s, "%Y/%m/%d").ok())
+                    })
                 };
 
                 let mut rows: Vec<EventRow> = Vec::new();
@@ -338,7 +345,7 @@ impl TyphooNApp {
 
                     let mut push = |date_str: &str, kind: EventKind, detail: String| {
                         if let Some(d) = parse_date(date_str) {
-                            let days = (d - today).num_days();
+                            let days = (d - today).whole_days();
                             if days < 0 {
                                 return;
                             } // only upcoming

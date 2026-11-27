@@ -1,4 +1,5 @@
 use super::*;
+use typhoon_engine::core::datetime::TimestampExt;
 
 // ─── Shared MTF higher-timeframe bar cache ───────────────────────────────────
 // MTF_MA / MultiKAMA overlays and the right-panel MTF Grid both need a symbol's
@@ -480,7 +481,7 @@ impl ChartMtfOverlays for ChartState {
         // Grid loader's canonical bars so the two always agree and SQLite is read
         // once. Keep the host-scale guard so a mis-scaled era is still rejected; on
         // a miss or scale-reject, fall through to the source-pinned load below.
-        let now_ms = chrono::Utc::now().timestamp_millis();
+        let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
         let sym_key = super::chart_ops::mtf_grid_symbol_key(&self.symbol);
         if let Some(shared) = mtf_htf_cache_get(&sym_key, tf_suffix, now_ms) {
             if Self::htf_source_matches_host_scale(&self.bars, &shared) {
@@ -613,7 +614,7 @@ impl ChartMtfOverlays for ChartState {
         // the projected line still rebuilds per host chart, but the expensive HTF SMA
         // is computed once per symbol/timeframe/period across all hosts and reopens.
         let memo_sym_key = super::chart_ops::mtf_grid_symbol_key(&self.symbol);
-        let memo_now_ms = chrono::Utc::now().timestamp_millis();
+        let memo_now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
 
         let base_sym = {
             let parts: Vec<&str> = self.symbol.split(':').collect();
@@ -764,7 +765,7 @@ impl ChartMtfOverlays for ChartState {
 
         // Shared HTF indicator memo identity — see compute_mtf_sma / mtf_cached_htf_series.
         let memo_sym_key = super::chart_ops::mtf_grid_symbol_key(&self.symbol);
-        let memo_now_ms = chrono::Utc::now().timestamp_millis();
+        let memo_now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
 
         // Extract base symbol (strip timeframe suffix from symbol)
         let base_sym = {

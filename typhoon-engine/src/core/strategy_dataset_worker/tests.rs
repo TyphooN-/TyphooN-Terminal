@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::datetime::TimestampExt;
 use crate::core::strategy_dataset::{
     AdjustmentPolicy, CalendarPolicy, DatasetProvenance, DatasetQaPolicy,
 };
@@ -22,15 +23,15 @@ fn input(symbol: &str) -> DatasetManifestInput {
 }
 
 fn bars(count: usize) -> Vec<Bar> {
-    let start = chrono::DateTime::from_timestamp(1_704_067_200, 0).expect("epoch");
+    let start = ::time::OffsetDateTime::from_unix_timestamp(1_704_067_200).expect("epoch");
     let mut close = 100.0_f64;
     (0..count)
         .map(|index| {
             let open = close;
             close = open * 1.005;
             Bar {
-                timestamp: (start + chrono::Duration::days(index as i64))
-                    .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+                timestamp: (start + ::time::SignedDuration::days(index as i64))
+                    .to_rfc3339_seconds_z(),
                 open,
                 high: close * 1.005,
                 low: open * 0.995,

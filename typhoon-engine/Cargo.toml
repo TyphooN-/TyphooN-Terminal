@@ -22,7 +22,7 @@ serde_json = { workspace = true, features = ["preserve_order", "raw_value", "flo
 tokio = { workspace = true, features = ["rt", "sync", "time", "macros", "net", "io-util"] }
 # cookies is load-bearing: the Yahoo crumb/consent flow needs a cookie jar.
 reqwest = { workspace = true, features = ["json", "query", "cookies", "rustls"] }
-chrono = { workspace = true }
+time = { workspace = true }
 tracing = { workspace = true }
 zstd = { workspace = true }
 # Zeroizing<String> + the Zeroize trait only — no derives, so the

@@ -129,7 +129,7 @@ impl TyphooNApp {
             }
         }
 
-        self.watchlist_last_update_ts = chrono::Utc::now().timestamp();
+        self.watchlist_last_update_ts = ::time::OffsetDateTime::now_utc().unix_timestamp();
 
         // Note: previous KV persist attempt here cloned rows + spawned blocking to_string,
         // but the actual put_kv_dedup was never called (commented). Removed to eliminate
@@ -235,7 +235,7 @@ impl TyphooNApp {
         // Kraken Securities balances from them so Positions/Cur does not lag by iapi's delayed feed.
         self.refresh_kraken_position_costs();
         if watchlist_updates_position {
-            self.positions_last_update_ts = chrono::Utc::now().timestamp();
+            self.positions_last_update_ts = ::time::OffsetDateTime::now_utc().unix_timestamp();
         }
     }
 }

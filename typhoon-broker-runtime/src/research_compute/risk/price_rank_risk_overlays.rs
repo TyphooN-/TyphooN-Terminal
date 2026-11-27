@@ -11,7 +11,7 @@ pub(super) fn handle_price_rank_risk_overlay_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -34,7 +34,7 @@ pub(super) fn handle_price_rank_risk_overlay_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -57,7 +57,7 @@ pub(super) fn handle_price_rank_risk_overlay_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -81,7 +81,7 @@ pub(super) fn handle_price_rank_risk_overlay_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let (subject, peers, sector) = if let Some(cache) =
                     shared_cache_broker.read().ok().and_then(|g| g.clone())
                 {
@@ -128,7 +128,7 @@ pub(super) fn handle_price_rank_risk_overlay_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let (subject_beta, peers, sector) = if let Some(cache) =
                     shared_cache_broker.read().ok().and_then(|g| g.clone())
                 {
@@ -173,7 +173,7 @@ pub(super) fn handle_price_rank_risk_overlay_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let (subject_peg, peers, sector) = if let Some(cache) =
                     shared_cache_broker.read().ok().and_then(|g| g.clone())
                 {
@@ -217,7 +217,7 @@ pub(super) fn handle_price_rank_risk_overlay_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -240,7 +240,7 @@ pub(super) fn handle_price_rank_risk_overlay_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -263,7 +263,7 @@ pub(super) fn handle_price_rank_risk_overlay_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -290,7 +290,7 @@ pub(super) fn handle_price_rank_risk_overlay_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let sector_benchmark =
                     research::sector_to_benchmark_etf(&symbol_sector).map(str::to_string);
                 let (mut subject_bars, mut market_bars, mut sector_bars) =
@@ -372,7 +372,7 @@ pub(super) fn handle_price_rank_risk_overlay_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let (subject_bars, peers, sector) = if let Some(cache) =
                     shared_cache_broker.read().ok().and_then(|g| g.clone())
                 {
@@ -424,7 +424,7 @@ pub(super) fn handle_price_rank_risk_overlay_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let (subject, peers, sector) =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -469,7 +469,7 @@ pub(super) fn handle_price_rank_risk_overlay_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let (subject, peers, sector) = if let Some(cache) =
                     shared_cache_broker.read().ok().and_then(|g| g.clone())
                 {
@@ -518,7 +518,7 @@ pub(super) fn handle_price_rank_risk_overlay_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let dividends =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -541,7 +541,7 @@ pub(super) fn handle_price_rank_risk_overlay_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let statements =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {
@@ -564,7 +564,7 @@ pub(super) fn handle_price_rank_risk_overlay_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let (ivol, rvcone) =
                     if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                         if let Ok(conn) = cache.connection() {

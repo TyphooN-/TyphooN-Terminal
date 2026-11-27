@@ -4,6 +4,7 @@
 //! belongs in `ws_v2_ticker.rs`, `ws_v2_book.rs`, `ws_v2_trade.rs`, etc.
 //! The goal is to prevent another monolithic Kraken protocol file.
 
+use crate::core::datetime::{TimestampExt, parse_rfc3339};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -135,8 +136,8 @@ pub fn ws_v2_timestamp_ms(value: &serde_json::Value) -> Option<i64> {
     }
     value
         .as_str()
-        .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
-        .map(|dt| dt.with_timezone(&chrono::Utc).timestamp_millis())
+        .and_then(|s| parse_rfc3339(s).ok())
+        .map(|dt| dt.to_offset(::time::UtcOffset::UTC).unix_millis())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

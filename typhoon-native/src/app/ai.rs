@@ -1280,7 +1280,7 @@ impl TyphooNApp {
     pub(super) fn render_ai_sessions_window(&mut self, ctx: &egui::Context) {
         if self.show_ai_sessions {
             // Auto-refresh index every 10s while the window is open.
-            let now_ts = chrono::Utc::now().timestamp();
+            let now_ts = ::time::OffsetDateTime::now_utc().unix_timestamp();
             if now_ts - self.ai_sessions_last_refresh > 10 {
                 if let Some(ref cache) = self.cache {
                     self.ai_sessions_index =
@@ -1317,8 +1317,8 @@ impl TyphooNApp {
                         ui.label(egui::RichText::new(format!(
                             "{} · {} · {} turns · started {}",
                             rec.provider, rec.model, rec.turns.len(),
-                            chrono::DateTime::from_timestamp(rec.started_at, 0)
-                                .map(|d| d.format("%Y-%m-%d %H:%M").to_string())
+                            ::time::OffsetDateTime::from_unix_timestamp(rec.started_at).ok()
+                                .map(|d| d.format(::time::macros::format_description!("[year]-[month]-[day] [hour]:[minute]")).unwrap_or_default())
                                 .unwrap_or_else(|| "-".into()),
                         )).small().color(AXIS_TEXT));
                         ui.label(egui::RichText::new(format!("Subject: {}", rec.subject)).small());
@@ -1356,8 +1356,8 @@ impl TyphooNApp {
                                     ui.label(egui::RichText::new(subj).small());
                                     ui.label(egui::RichText::new(format!("{}", entry.turn_count)).small());
                                     ui.label(egui::RichText::new(&entry.model).small());
-                                    let ts = chrono::DateTime::from_timestamp(entry.last_touched_at, 0)
-                                        .map(|d| d.format("%Y-%m-%d %H:%M").to_string())
+                                    let ts = ::time::OffsetDateTime::from_unix_timestamp(entry.last_touched_at).ok()
+                                        .map(|d| d.format(::time::macros::format_description!("[year]-[month]-[day] [hour]:[minute]")).unwrap_or_default())
                                         .unwrap_or_else(|| "-".into());
                                     ui.label(egui::RichText::new(ts).small());
                                     ui.horizontal(|ui| {
@@ -1461,7 +1461,7 @@ impl TyphooNApp {
 
     pub(super) fn render_ai_cache_window(&mut self, ctx: &egui::Context) {
         if self.show_ai_cache {
-            let now_ts = chrono::Utc::now().timestamp();
+            let now_ts = ::time::OffsetDateTime::now_utc().unix_timestamp();
             if now_ts - self.ai_cache_last_refresh > 10 {
                 if let Some(ref cache) = self.cache {
                     self.ai_cache_stats =
@@ -1582,15 +1582,27 @@ impl TyphooNApp {
                             );
                             ui.end_row();
                             let oldest = if s.oldest_created_at > 0 {
-                                chrono::DateTime::from_timestamp(s.oldest_created_at, 0)
-                                    .map(|d| d.format("%Y-%m-%d %H:%M").to_string())
+                                ::time::OffsetDateTime::from_unix_timestamp(s.oldest_created_at)
+                                    .ok()
+                                    .map(|d| {
+                                        d.format(::time::macros::format_description!(
+                                            "[year]-[month]-[day] [hour]:[minute]"
+                                        ))
+                                        .unwrap_or_default()
+                                    })
                                     .unwrap_or_else(|| "-".into())
                             } else {
                                 "-".into()
                             };
                             let newest = if s.newest_updated_at > 0 {
-                                chrono::DateTime::from_timestamp(s.newest_updated_at, 0)
-                                    .map(|d| d.format("%Y-%m-%d %H:%M").to_string())
+                                ::time::OffsetDateTime::from_unix_timestamp(s.newest_updated_at)
+                                    .ok()
+                                    .map(|d| {
+                                        d.format(::time::macros::format_description!(
+                                            "[year]-[month]-[day] [hour]:[minute]"
+                                        ))
+                                        .unwrap_or_default()
+                                    })
                                     .unwrap_or_else(|| "-".into())
                             } else {
                                 "-".into()
@@ -1649,9 +1661,17 @@ impl TyphooNApp {
                                                 .small()
                                                 .monospace(),
                                         );
-                                        let ts = chrono::DateTime::from_timestamp(e.updated_at, 0)
-                                            .map(|d| d.format("%Y-%m-%d %H:%M").to_string())
-                                            .unwrap_or_else(|| "-".into());
+                                        let ts = ::time::OffsetDateTime::from_unix_timestamp(
+                                            e.updated_at,
+                                        )
+                                        .ok()
+                                        .map(|d| {
+                                            d.format(::time::macros::format_description!(
+                                                "[year]-[month]-[day] [hour]:[minute]"
+                                            ))
+                                            .unwrap_or_default()
+                                        })
+                                        .unwrap_or_else(|| "-".into());
                                         ui.label(egui::RichText::new(ts).small().monospace());
                                         let preview = if e.prompt_preview.len() > 80 {
                                             format!(

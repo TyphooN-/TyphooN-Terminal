@@ -1,4 +1,5 @@
 use super::*;
+use typhoon_engine::core::datetime::{TimestampExt, from_unix_millis};
 
 /// Cache-load + lower-timeframe-rebuild pipeline for a chart viewport (ADR-125 Target 2,
 /// slice 3). These were inherent `impl ChartState` methods; they are now a native
@@ -126,7 +127,7 @@ impl ChartDataLoad for ChartState {
         }
         let symbol_key = super::chart_ops::mtf_grid_symbol_key(&self.symbol);
         let tf_suffix = self.timeframe.cache_suffix();
-        let now_ms = chrono::Utc::now().timestamp_millis();
+        let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
         super::chart_result_cache_put(
             &symbol_key,
             tf_suffix,
@@ -167,7 +168,7 @@ impl ChartDataLoad for ChartState {
             return false;
         }
         let symbol_key = super::chart_ops::mtf_grid_symbol_key(&self.symbol);
-        let now_ms = chrono::Utc::now().timestamp_millis();
+        let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
         let Some(entry) =
             super::chart_result_cache_get(&symbol_key, self.timeframe.cache_suffix(), now_ms)
         else {
@@ -249,7 +250,6 @@ impl ChartDataLoad for ChartState {
     }
 
     fn aggregate_daily_raw_to_monthly(raw: Vec<(i64, f64, f64, f64, f64, f64)>) -> Vec<Bar> {
-        use chrono::{Datelike, TimeZone};
         let mut monthly: std::collections::BTreeMap<(i32, u32), Bar> =
             std::collections::BTreeMap::new();
         for (ts, o, h, l, c, v) in raw.into_iter().filter(|(ts, o, h, l, c, _v)| {
@@ -264,17 +264,14 @@ impl ChartDataLoad for ChartState {
                 && c.is_finite()
                 && *h >= *l
         }) {
-            let Some(dt) = chrono::Utc.timestamp_millis_opt(ts).single() else {
+            let Some(dt) = from_unix_millis(ts) else {
                 continue;
             };
-            let Some(bucket_dt) = chrono::Utc
-                .with_ymd_and_hms(dt.year(), dt.month(), 1, 0, 0, 0)
-                .single()
-            else {
+            let Ok(bucket_date) = dt.date().replace_day(1) else {
                 continue;
             };
-            let bucket_key = (dt.year(), dt.month());
-            let bucket_ts = bucket_dt.timestamp_millis();
+            let bucket_key = (dt.year(), dt.month() as u32);
+            let bucket_ts = bucket_date.midnight().assume_utc().unix_millis();
             monthly
                 .entry(bucket_key)
                 .and_modify(|bar| {
@@ -903,27 +900,30 @@ impl ChartDataLoad for ChartState {
                 };
                 let snap = |ts: i64| -> i64 {
                     match tf {
-                        "1Month" => chrono::DateTime::from_timestamp_millis(ts)
+                        "1Month" => from_unix_millis(ts)
                             .and_then(|dt| {
-                                chrono::NaiveDate::from_ymd_opt(dt.year(), dt.month(), 1)
-                                    .and_then(|d| d.and_hms_opt(0, 0, 0))
+                                ::time::Date::from_calendar_date(dt.year(), dt.month(), 1)
+                                    .ok()
+                                    .and_then(|d| d.with_hms(0, 0, 0).ok())
                             })
-                            .map(|ndt| ndt.and_utc().timestamp_millis())
+                            .map(|ndt| ndt.assume_utc().unix_millis())
                             .unwrap_or(ts),
-                        "1Week" => chrono::DateTime::from_timestamp_millis(ts)
+                        "1Week" => from_unix_millis(ts)
                             .and_then(|dt| {
-                                let days_since_mon = dt.weekday().num_days_from_monday() as i64;
-                                (dt.date_naive() - chrono::Duration::days(days_since_mon))
-                                    .and_hms_opt(0, 0, 0)
+                                let days_since_mon = dt.weekday().number_days_from_monday() as i64;
+                                (dt.date() - ::time::SignedDuration::days(days_since_mon))
+                                    .with_hms(0, 0, 0)
+                                    .ok()
                             })
-                            .map(|ndt| ndt.and_utc().timestamp_millis())
+                            .map(|ndt| ndt.assume_utc().unix_millis())
                             .unwrap_or(ts),
-                        "1Day" => chrono::DateTime::from_timestamp_millis(ts)
+                        "1Day" => from_unix_millis(ts)
                             .and_then(|dt| {
-                                chrono::NaiveDate::from_ymd_opt(dt.year(), dt.month(), dt.day())
-                                    .and_then(|d| d.and_hms_opt(0, 0, 0))
+                                ::time::Date::from_calendar_date(dt.year(), dt.month(), dt.day())
+                                    .ok()
+                                    .and_then(|d| d.with_hms(0, 0, 0).ok())
                             })
-                            .map(|ndt| ndt.and_utc().timestamp_millis())
+                            .map(|ndt| ndt.assume_utc().unix_millis())
                             .unwrap_or(ts),
                         _ => ts / tf_ms * tf_ms,
                     }
@@ -1279,19 +1279,25 @@ impl ChartDataLoad for ChartState {
                 match tf {
                     "1Month" => {
                         // Snap to 1st of month 00:00 UTC
-                        let dt = chrono::DateTime::from_timestamp(ts / 1000, 0).unwrap_or_default();
-                        chrono::NaiveDate::from_ymd_opt(dt.year(), dt.month(), 1)
-                            .and_then(|d| d.and_hms_opt(0, 0, 0))
-                            .map(|ndt| ndt.and_utc().timestamp() * 1000)
+                        let dt = ::time::OffsetDateTime::from_unix_timestamp(ts / 1000)
+                            .ok()
+                            .unwrap_or(::time::OffsetDateTime::UNIX_EPOCH);
+                        ::time::Date::from_calendar_date(dt.year(), dt.month(), 1)
+                            .ok()
+                            .and_then(|d| d.with_hms(0, 0, 0).ok())
+                            .map(|ndt| ndt.assume_utc().unix_timestamp() * 1000)
                             .unwrap_or(ts / tf_ms * tf_ms)
                     }
                     "1Week" => {
                         // Snap to Monday 00:00 UTC
-                        let dt = chrono::DateTime::from_timestamp(ts / 1000, 0).unwrap_or_default();
-                        let days_since_mon = dt.weekday().num_days_from_monday() as i64;
-                        let mon = dt.date_naive() - chrono::Duration::days(days_since_mon);
-                        mon.and_hms_opt(0, 0, 0)
-                            .map(|ndt| ndt.and_utc().timestamp() * 1000)
+                        let dt = ::time::OffsetDateTime::from_unix_timestamp(ts / 1000)
+                            .ok()
+                            .unwrap_or(::time::OffsetDateTime::UNIX_EPOCH);
+                        let days_since_mon = dt.weekday().number_days_from_monday() as i64;
+                        let mon = dt.date() - ::time::SignedDuration::days(days_since_mon);
+                        mon.with_hms(0, 0, 0)
+                            .ok()
+                            .map(|ndt| ndt.assume_utc().unix_timestamp() * 1000)
                             .unwrap_or(ts / (7 * 86_400_000) * (7 * 86_400_000))
                     }
                     _ => ts / tf_ms * tf_ms,
@@ -1399,7 +1405,7 @@ impl ChartDataLoad for ChartState {
         if !self.bars.is_empty() && self.timeframe.minutes() > 5 {
             let last_ts = self.bars.last().map(|b| b.ts_ms).unwrap_or(0);
             let tf_ms = self.timeframe.minutes() as i64 * 60 * 1000;
-            let now_ms = chrono::Utc::now().timestamp_millis();
+            let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
             if chart_forming_bar_allowed(last_ts, now_ms, tf_ms) {
                 let current_bucket = now_ms / tf_ms * tf_ms;
                 // Try M5 first, then M1

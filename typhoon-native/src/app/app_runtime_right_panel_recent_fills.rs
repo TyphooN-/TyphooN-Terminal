@@ -188,8 +188,14 @@ impl TyphooNApp {
     fn kraken_fill_row(
         t: &typhoon_engine::broker::kraken::KrakenTrade,
     ) -> (String, String, f64, f64, String) {
-        let dt = chrono::DateTime::<chrono::Utc>::from_timestamp(t.time as i64, 0)
-            .map(|d| d.format("%Y-%m-%d %H:%M").to_string())
+        let dt = ::time::OffsetDateTime::from_unix_timestamp(t.time as i64)
+            .ok()
+            .map(|d| {
+                d.format(::time::macros::format_description!(
+                    "[year]-[month]-[day] [hour]:[minute]"
+                ))
+                .unwrap_or_default()
+            })
             .unwrap_or_else(|| format!("{:.0}", t.time));
         (
             Self::kraken_base_asset_for_pair(&t.pair),

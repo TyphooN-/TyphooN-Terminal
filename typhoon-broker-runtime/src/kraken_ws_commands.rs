@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use typhoon_engine::core::datetime::TimestampExt;
 
 use typhoon_engine::broker::capabilities::{MarketDataProvenance, MarketDataTransport};
 use typhoon_engine::broker::protocol::{BrokerCmd, BrokerMsg, OrderBroker};
@@ -65,7 +66,7 @@ fn kraken_ws_v2_book_state_json(
 ) -> String {
     let timestamp = state
         .last_ts_ms
-        .and_then(chrono::DateTime::from_timestamp_millis)
+        .and_then(typhoon_engine::core::datetime::from_unix_millis)
         .map(|dt| dt.to_rfc3339())
         .unwrap_or_default();
     let bids: Vec<serde_json::Value> = state

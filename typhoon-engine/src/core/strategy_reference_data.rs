@@ -20,6 +20,7 @@
 //! deliberately *excluded*: re-downloading identical as-of bytes tomorrow is the
 //! same semantic artifact and must not produce a different run id.
 
+use crate::core::datetime::{TimestampExt, parse_rfc3339};
 use crate::core::strategy_calendar::{
     CalendarError, CalendarException, CalendarExceptionKind, ExchangeTimeZone, LocalSessionWindow,
     SessionRule, TradingCalendar, TradingCalendarSpec, shorten_windows,
@@ -130,8 +131,10 @@ pub enum SourceCoverage {
     /// Exchange-local civil dates, inclusive of both ends. Calendars are stated
     /// in exchange dates, never in UTC instants.
     ExchangeDateRange {
-        start: chrono::NaiveDate,
-        end_inclusive: chrono::NaiveDate,
+        #[serde(with = "crate::core::datetime::serde_date")]
+        start: ::time::Date,
+        #[serde(with = "crate::core::datetime::serde_date")]
+        end_inclusive: ::time::Date,
     },
     /// Half-open `[start_ns, end_ns)` UTC nanoseconds.
     UtcRange { start_ns: i64, end_ns: i64 },
@@ -179,7 +182,8 @@ pub struct CalendarSourceRecord {
     pub raw_record_sha256: String,
     pub venue: String,
     pub time_zone: ExchangeTimeZone,
-    pub local_date: chrono::NaiveDate,
+    #[serde(with = "crate::core::datetime::serde_date")]
+    pub local_date: ::time::Date,
     pub kind: CalendarExceptionSourceKind,
     pub label: String,
     /// The provider's own bytes, preserved verbatim.
@@ -191,8 +195,10 @@ pub struct CalendarSourceRecord {
 pub struct CalendarMaterializationRequest {
     pub venue: String,
     pub time_zone: ExchangeTimeZone,
-    pub range_start: chrono::NaiveDate,
-    pub range_end_inclusive: chrono::NaiveDate,
+    #[serde(with = "crate::core::datetime::serde_date")]
+    pub range_start: ::time::Date,
+    #[serde(with = "crate::core::datetime::serde_date")]
+    pub range_end_inclusive: ::time::Date,
     /// Refuse anything below exchange/vendor authority. A run that cares about
     /// venue closures sets this.
     pub require_authoritative: bool,
@@ -460,8 +466,10 @@ pub struct CalendarExceptionArtifact {
     artifact_id: String,
     venue: String,
     time_zone: ExchangeTimeZone,
-    range_start: chrono::NaiveDate,
-    range_end_inclusive: chrono::NaiveDate,
+    #[serde(with = "crate::core::datetime::serde_date")]
+    range_start: ::time::Date,
+    #[serde(with = "crate::core::datetime::serde_date")]
+    range_end_inclusive: ::time::Date,
     /// The bar this artifact was actually held to when it was sealed. Recorded
     /// so a consumer can check it rather than take a caller's word for it later.
     require_authoritative: bool,
@@ -487,7 +495,7 @@ impl CalendarExceptionArtifact {
 
     /// The inclusive exchange-local dates this artifact speaks for. Outside it,
     /// the artifact says nothing and the rule-only base stands.
-    pub const fn covered_range(&self) -> (chrono::NaiveDate, chrono::NaiveDate) {
+    pub const fn covered_range(&self) -> (::time::Date, ::time::Date) {
         (self.range_start, self.range_end_inclusive)
     }
 
@@ -686,8 +694,8 @@ fn validate_source(
 
 fn validate_batch_dates(
     batch: &SourceBatch,
-    start: chrono::NaiveDate,
-    end: chrono::NaiveDate,
+    start: ::time::Date,
+    end: ::time::Date,
     require_authoritative: bool,
 ) -> Result<(), ReferenceDataError> {
     if start > end {
@@ -755,9 +763,9 @@ pub fn parse_utc_ns(value: &str) -> Result<i64, ReferenceDataError> {
             value: value.into(),
         });
     }
-    chrono::DateTime::parse_from_rfc3339(value)
+    parse_rfc3339(value)
         .ok()
-        .and_then(|value| value.timestamp_nanos_opt())
+        .and_then(|value| value.unix_nanos_i64())
         .ok_or_else(|| ReferenceDataError::TimezoneAmbiguous {
             value: value.into(),
         })
@@ -875,8 +883,8 @@ fn calendar_exception_from_record(
 fn validate_calendar_parts(
     venue: &str,
     time_zone: ExchangeTimeZone,
-    range_start: chrono::NaiveDate,
-    range_end: chrono::NaiveDate,
+    range_start: ::time::Date,
+    range_end: ::time::Date,
     require_authoritative: bool,
     source: &SourceBatch,
     base: &TradingCalendarSpec,
@@ -901,8 +909,8 @@ fn validate_calendar_parts(
         return Err(ReferenceDataError::NonCanonicalArtifact);
     }
     let mut ids = BTreeSet::new();
-    let mut dates = BTreeMap::<chrono::NaiveDate, &CalendarExceptionKind>::new();
-    let mut previous: Option<(chrono::NaiveDate, &str)> = None;
+    let mut dates = BTreeMap::<::time::Date, &CalendarExceptionKind>::new();
+    let mut previous: Option<(::time::Date, &str)> = None;
     for (record, exception) in records.iter().zip(exceptions) {
         validate_raw(
             &record.source_record_id,

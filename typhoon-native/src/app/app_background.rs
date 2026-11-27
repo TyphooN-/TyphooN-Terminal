@@ -156,7 +156,7 @@ pub(super) fn spawn_background_refresh(
                     // was pure waste). Coarse, clock-free, holiday-blind — good enough
                     // to gate a poll.
                     let halt_cadence = if typhoon_engine::core::market_session::us_equities_extended_session_possible(
-                        chrono::Utc::now(),
+                        ::time::OffsetDateTime::now_utc(),
                     ) {
                         std::time::Duration::from_secs(2 * 60)
                     } else {
@@ -399,7 +399,7 @@ pub(super) fn spawn_background_refresh(
                         // news corpus bounded so the header COUNT and FTS search
                         // stay cheap regardless of how many full-universe news
                         // scrapes have run.
-                        let news_cutoff = chrono::Utc::now().timestamp()
+                        let news_cutoff = ::time::OffsetDateTime::now_utc().unix_timestamp()
                             - NEWS_RETENTION_DAYS * 24 * 60 * 60;
                         match cache.enforce_news_retention(news_cutoff, NEWS_MAX_ROWS) {
                             Ok((by_age, by_cap)) if by_age + by_cap > 0 => {
@@ -558,7 +558,7 @@ pub(super) fn spawn_background_refresh(
                                                                         "INSERT INTO sec_filing_alerts (ticker, alert_type, message, filing_accession, importance, created_at, dismissed)
                                                                          SELECT ?1, 'KEYWORD_MATCH', ?2, ?3, 70, ?4, FALSE
                                                                          WHERE NOT EXISTS (SELECT 1 FROM sec_filing_alerts WHERE ticker=?1 AND alert_type='KEYWORD_MATCH' AND filing_accession=?3)",
-                                                                        [&filing.ticker, &msg, &filing.accession_number, &chrono::Utc::now().timestamp().to_string()],
+                                                                        [&filing.ticker, &msg, &filing.accession_number, &::time::OffsetDateTime::now_utc().unix_timestamp().to_string()],
                                                                     );
                                                                 }
                                                             }

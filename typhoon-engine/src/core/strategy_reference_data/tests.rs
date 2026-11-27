@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::datetime::parse_iso_date;
 use crate::core::strategy_calendar::{
     ClosedReason, EarlyCloseRule, ExchangeTimeZone, LocalSessionWindow, SessionStatus,
     TradingCalendarSpec,
@@ -8,8 +9,8 @@ use crate::core::strategy_ir::{
     ExecutionSettings, STRATEGY_EXECUTION_CONFIG_SCHEMA_VERSION, StrategyExecutionConfig,
 };
 
-fn date(value: &str) -> chrono::NaiveDate {
-    chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d").unwrap()
+fn date(value: &str) -> ::time::Date {
+    parse_iso_date(value).unwrap()
 }
 
 fn calendar_source(system: SourceSystem, authority: SourceAuthorityClass) -> SourceBatch {

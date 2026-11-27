@@ -618,19 +618,19 @@ fn compute_corrstk_index_lockstep() {
     let mut subject = Vec::new();
     let mut spy = Vec::new();
     let mut xlk = Vec::new();
-    let base = chrono::NaiveDate::from_ymd_opt(2025, 1, 1).unwrap();
+    let base = date_from_ymd(2025, 1, 1).unwrap();
     let mut s = 100.0;
     let mut m = 400.0;
     let mut k = 200.0;
     for i in 0..320 {
-        let d = base + chrono::Days::new(i as u64);
+        let d = base + ::time::SignedDuration::days(i as i64);
         let ret = 0.001 + ((i % 9) as f64 - 4.0) * 0.0015;
         let ret_sector = 0.0008 + ((i % 11) as f64 - 5.0) * 0.0010;
         s *= 1.0 + ret * 1.1;
         m *= 1.0 + ret;
         k *= 1.0 + ret_sector;
-        let row = |close: f64, date: chrono::NaiveDate| HistoricalPriceRow {
-            date: date.format("%Y-%m-%d").to_string(),
+        let row = |close: f64, date: ::time::Date| HistoricalPriceRow {
+            date: date.to_string(),
             open: close * 0.99,
             high: close * 1.01,
             low: close * 0.98,
@@ -693,13 +693,13 @@ fn tlrank_roundtrip() {
 
 #[test]
 fn compute_tlrank_top_decile() {
-    let mk_bars = |start: chrono::NaiveDate, close: f64, volume: f64| -> Vec<HistoricalPriceRow> {
+    let mk_bars = |start: ::time::Date, close: f64, volume: f64| -> Vec<HistoricalPriceRow> {
         (0..30)
             .map(|i| {
-                let d = start + chrono::Days::new(i as u64);
+                let d = start + ::time::SignedDuration::days(i as i64);
                 let px = close + i as f64 * 0.25;
                 HistoricalPriceRow {
-                    date: d.format("%Y-%m-%d").to_string(),
+                    date: d.to_string(),
                     open: px * 0.99,
                     high: px * 1.01,
                     low: px * 0.98,
@@ -712,7 +712,7 @@ fn compute_tlrank_top_decile() {
             })
             .collect()
     };
-    let base = chrono::NaiveDate::from_ymd_opt(2026, 1, 2).unwrap();
+    let base = date_from_ymd(2026, 1, 2).unwrap();
     let subject = mk_bars(base, 120.0, 3_000_000.0);
     let peers = vec![
         ("BBB".into(), mk_bars(base, 45.0, 900_000.0)),

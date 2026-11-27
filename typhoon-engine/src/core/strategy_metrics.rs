@@ -5,7 +5,6 @@
 //! undefined statistics carry a typed reason.
 
 use crate::core::strategy_simulator::{OrderSide, SimulationReport, SymbolId, SymbolStream};
-use chrono::Datelike;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -971,13 +970,13 @@ fn resample_calendar(
         // which weekday the run happens to end on.
         weekly: resample(points, initial, |time| {
             utc_date(time).map_or(time.div_euclid(7 * DAY_NS), |date| {
-                let week = date.iso_week();
-                i64::from(week.year()) * 100 + i64::from(week.week())
+                let (year, week, _) = date.to_iso_week_date();
+                i64::from(year) * 100 + i64::from(week)
             })
         }),
         monthly: resample(points, initial, |time| {
             utc_date(time).map_or(time.div_euclid(30 * DAY_NS), |date| {
-                i64::from(date.year()) * 100 + i64::from(date.month())
+                i64::from(date.year()) * 100 + i64::from(u8::from(date.month()))
             })
         }),
         annual: resample(points, initial, |time| {
@@ -986,11 +985,10 @@ fn resample_calendar(
     }
 }
 
-fn utc_date(time_ns: i64) -> Option<chrono::NaiveDate> {
-    chrono::DateTime::from_timestamp_nanos(time_ns)
-        .naive_utc()
-        .date()
-        .into()
+fn utc_date(time_ns: i64) -> Option<::time::Date> {
+    ::time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(time_ns))
+        .ok()
+        .map(::time::OffsetDateTime::date)
 }
 
 /// Collapses the mark-to-market curve onto one closing observation per bucket.

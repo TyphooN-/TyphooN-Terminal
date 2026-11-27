@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::datetime::parse_iso_date;
 
 // Parkinson, Garman-Klass, Rogers-Satchell, CVaR, and day-of-week computes
 
@@ -286,19 +287,19 @@ pub fn compute_doweffect_snapshot(
             ..Default::default()
         };
     }
-    use chrono::{Datelike, NaiveDate};
+    use ::time::Date;
     let mut hits: [usize; 5] = [0; 5];
     let mut counts: [usize; 5] = [0; 5];
     let mut sum_ret: [f64; 5] = [0.0; 5];
     let mut used = 0usize;
-    let mut min_date: Option<NaiveDate> = None;
-    let mut max_date: Option<NaiveDate> = None;
+    let mut min_date: Option<Date> = None;
+    let mut max_date: Option<Date> = None;
     for b in bars {
-        let d = match NaiveDate::parse_from_str(&b.date, "%Y-%m-%d") {
+        let d = match parse_iso_date(&b.date) {
             Ok(d) => d,
             Err(_) => continue,
         };
-        let w = d.weekday().num_days_from_monday();
+        let w = d.weekday().number_days_from_monday();
         if w >= 5 {
             continue;
         } // Skip weekends defensively
@@ -358,7 +359,7 @@ pub fn compute_doweffect_snapshot(
         "INCONSISTENT"
     };
     let weeks_covered = match (min_date, max_date) {
-        (Some(a), Some(b)) => ((b - a).num_days().max(0) / 7) as usize,
+        (Some(a), Some(b)) => ((b - a).whole_days().max(0) / 7) as usize,
         _ => 0,
     };
     DayOfWeekEffectSnapshot {

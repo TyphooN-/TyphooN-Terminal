@@ -1,4 +1,5 @@
 use super::*;
+use typhoon_engine::core::datetime::{date_from_ymd, utc_wall_time};
 
 pub(super) fn is_routine_market_data_status(msg: &str) -> bool {
     let routine_progress = msg.contains(": fetching recent window...")
@@ -213,8 +214,8 @@ pub(super) fn should_auto_start_kraken_fundamentals_scrape(symbol_count: usize) 
     symbol_count > 0 && symbol_count <= 512
 }
 
-pub(super) fn format_session_countdown(duration: chrono::Duration) -> String {
-    let seconds = duration.num_seconds().max(0);
+pub(super) fn format_session_countdown(duration: ::time::SignedDuration) -> String {
+    let seconds = duration.whole_seconds().max(0);
     let hours = seconds / 3_600;
     let minutes = (seconds % 3_600) / 60;
     if hours >= 24 {
@@ -226,28 +227,26 @@ pub(super) fn format_session_countdown(duration: chrono::Duration) -> String {
     }
 }
 
-pub(super) fn nth_sunday(year: i32, month: u32, nth: u32) -> Option<chrono::NaiveDate> {
-    use chrono::Datelike;
-    let first = chrono::NaiveDate::from_ymd_opt(year, month, 1)?;
-    let days_to_sunday = (7 - first.weekday().num_days_from_sunday()) % 7;
-    first.checked_add_signed(chrono::Duration::days(
+pub(super) fn nth_sunday(year: i32, month: u32, nth: u32) -> Option<::time::Date> {
+    let first = date_from_ymd(year, month, 1)?;
+    let days_to_sunday = u32::from((7 - first.weekday().number_days_from_sunday()) % 7);
+    first.checked_add(::time::SignedDuration::days(
         (days_to_sunday + (nth.saturating_sub(1)) * 7) as i64,
     ))
 }
 
-pub(super) fn us_eastern_offset_seconds(now_utc: chrono::DateTime<chrono::Utc>) -> i64 {
-    use chrono::Datelike;
-    let year = now_utc.date_naive().year();
+pub(super) fn us_eastern_offset_seconds(now_utc: ::time::OffsetDateTime) -> i64 {
+    let year = now_utc.date().year();
     // US Eastern daylight time starts at 02:00 local / 07:00 UTC on the second
     // Sunday in March and ends at 02:00 local / 06:00 UTC on the first Sunday
     // in November. Kraken's published equity/xStock sessions are in ET.
-    let Some(dst_start) = nth_sunday(year, 3, 2).and_then(|d| d.and_hms_opt(7, 0, 0)) else {
+    let Some(dst_start) = nth_sunday(year, 3, 2).and_then(|d| d.with_hms(7, 0, 0).ok()) else {
         return -5 * 3_600;
     };
-    let Some(dst_end) = nth_sunday(year, 11, 1).and_then(|d| d.and_hms_opt(6, 0, 0)) else {
+    let Some(dst_end) = nth_sunday(year, 11, 1).and_then(|d| d.with_hms(6, 0, 0).ok()) else {
         return -5 * 3_600;
     };
-    let now_naive = now_utc.naive_utc();
+    let now_naive = utc_wall_time(now_utc);
     if now_naive >= dst_start && now_naive < dst_end {
         -4 * 3_600
     } else {
@@ -256,14 +255,13 @@ pub(super) fn us_eastern_offset_seconds(now_utc: chrono::DateTime<chrono::Utc>) 
 }
 
 pub(super) fn kraken_xstocks_session_status_at(
-    now_utc: chrono::DateTime<chrono::Utc>,
+    now_utc: ::time::OffsetDateTime,
     overnight_enabled: bool,
 ) -> String {
-    use chrono::{Datelike, Timelike};
     use typhoon_engine::core::market_session::{is_us_market_trading_day, us_market_holiday};
 
-    let now_et =
-        now_utc.naive_utc() + chrono::Duration::seconds(us_eastern_offset_seconds(now_utc));
+    let now_et = utc_wall_time(now_utc)
+        + ::time::SignedDuration::seconds(us_eastern_offset_seconds(now_utc));
     let weekday = now_et.weekday();
     let minute_of_day = now_et.hour() as i64 * 60 + now_et.minute() as i64;
     pub(crate) const PRE: i64 = 4 * 60;
@@ -271,14 +269,14 @@ pub(super) fn kraken_xstocks_session_status_at(
     pub(crate) const AFTER: i64 = 16 * 60;
     pub(crate) const OVERNIGHT: i64 = 20 * 60;
 
-    let day_start = now_et.date().and_hms_opt(0, 0, 0).unwrap_or(now_et);
-    let boundary_today = |minutes: i64| day_start + chrono::Duration::minutes(minutes);
+    let day_start = now_et.date().with_hms(0, 0, 0).ok().unwrap_or(now_et);
+    let boundary_today = |minutes: i64| day_start + ::time::SignedDuration::minutes(minutes);
     // First regular trading date strictly after `from` (skips weekends and
     // full-day US market holidays — ADR-110 interim holiday awareness).
-    let next_trading_date_after = |from: chrono::NaiveDate| {
+    let next_trading_date_after = |from: ::time::Date| {
         let mut date = from;
         for _ in 0..14 {
-            if let Some(next) = date.succ_opt() {
+            if let Some(next) = date.next_day() {
                 date = next;
             } else {
                 break;
@@ -290,12 +288,12 @@ pub(super) fn kraken_xstocks_session_status_at(
         date
     };
     let next_sunday_open = || {
-        let days_until_sunday = (7 - weekday.num_days_from_sunday()) % 7;
+        let days_until_sunday = (7 - weekday.number_days_from_sunday()) % 7;
         let mut target = day_start
-            + chrono::Duration::days(days_until_sunday as i64)
-            + chrono::Duration::minutes(OVERNIGHT);
+            + ::time::SignedDuration::days(days_until_sunday as i64)
+            + ::time::SignedDuration::minutes(OVERNIGHT);
         if target <= now_et {
-            target += chrono::Duration::days(7);
+            target += ::time::SignedDuration::days(7);
         }
         target
     };
@@ -306,7 +304,7 @@ pub(super) fn kraken_xstocks_session_status_at(
     // day's 04:00 ET pre-market rather than guessing at overnight resumption.
     if let Some(name) = us_market_holiday(now_et.date()) {
         let next = next_trading_date_after(now_et.date());
-        let target = next.and_hms_opt(4, 0, 0).map(|t| t - now_et);
+        let target = next.with_hms(4, 0, 0).ok().map(|t| t - now_et);
         return match target {
             Some(t) => format!(
                 "Kraken xStocks CLOSED · US market holiday ({name}) · opens in {}",
@@ -316,15 +314,15 @@ pub(super) fn kraken_xstocks_session_status_at(
         };
     }
 
-    if (weekday == chrono::Weekday::Fri && minute_of_day >= OVERNIGHT)
-        || weekday == chrono::Weekday::Sat
-        || (weekday == chrono::Weekday::Sun && minute_of_day < OVERNIGHT)
+    if (weekday == ::time::Weekday::Friday && minute_of_day >= OVERNIGHT)
+        || weekday == ::time::Weekday::Saturday
+        || (weekday == ::time::Weekday::Sunday && minute_of_day < OVERNIGHT)
     {
         // The Sunday 20:00 ET weekend open only happens when Monday is a
         // trading day; a Monday holiday pushes the open to that day's 04:00 ET
         // pre-market on the next trading date (e.g. Labor Day → Tuesday).
         let sunday_open = next_sunday_open();
-        let monday = sunday_open.date().succ_opt().unwrap_or(sunday_open.date());
+        let monday = sunday_open.date().next_day().unwrap_or(sunday_open.date());
         if is_us_market_trading_day(monday) {
             return format!(
                 "Kraken xStocks CLOSED · opens Sun 8:00 PM ET in {}",
@@ -332,7 +330,7 @@ pub(super) fn kraken_xstocks_session_status_at(
             );
         }
         let next = next_trading_date_after(monday);
-        let target = next.and_hms_opt(4, 0, 0).map(|t| t - now_et);
+        let target = next.with_hms(4, 0, 0).ok().map(|t| t - now_et);
         return match target {
             Some(t) => format!(
                 "Kraken xStocks CLOSED · US market holiday Monday · opens in {}",
@@ -343,15 +341,16 @@ pub(super) fn kraken_xstocks_session_status_at(
     }
 
     let tomorrow_trades =
-        is_us_market_trading_day(now_et.date().succ_opt().unwrap_or(now_et.date()));
+        is_us_market_trading_day(now_et.date().next_day().unwrap_or(now_et.date()));
     // Next pre-market start, skipping a holiday tomorrow.
     let next_pre_market = || {
         if tomorrow_trades {
-            boundary_today(PRE) + chrono::Duration::days(1)
+            boundary_today(PRE) + ::time::SignedDuration::days(1)
         } else {
             let next = next_trading_date_after(now_et.date());
-            next.and_hms_opt(4, 0, 0)
-                .unwrap_or(boundary_today(PRE) + chrono::Duration::days(1))
+            next.with_hms(4, 0, 0)
+                .ok()
+                .unwrap_or(boundary_today(PRE) + ::time::SignedDuration::days(1))
         }
     };
 
@@ -388,7 +387,8 @@ pub(super) fn kraken_xstocks_session_status_at(
         ("CORE", "after-hours", boundary_today(AFTER))
     } else if minute_of_day < OVERNIGHT {
         // No overnight session ⇒ the next boundary is the 8 PM close, not overnight.
-        let label = if weekday == chrono::Weekday::Fri || !overnight_enabled || !tomorrow_trades {
+        let label = if weekday == ::time::Weekday::Friday || !overnight_enabled || !tomorrow_trades
+        {
             "close"
         } else {
             "overnight"
@@ -398,7 +398,7 @@ pub(super) fn kraken_xstocks_session_status_at(
         (
             "OVERNIGHT",
             "pre-market",
-            boundary_today(PRE) + chrono::Duration::days(1),
+            boundary_today(PRE) + ::time::SignedDuration::days(1),
         )
     };
 
@@ -416,7 +416,7 @@ pub(super) fn kraken_xstocks_session_status_at(
 }
 
 pub(super) fn kraken_xstocks_session_status_now(overnight_enabled: bool) -> String {
-    kraken_xstocks_session_status_at(chrono::Utc::now(), overnight_enabled)
+    kraken_xstocks_session_status_at(::time::OffsetDateTime::now_utc(), overnight_enabled)
 }
 
 /// True during the Kraken xStocks weekend close — Friday ≥ 20:00 ET through Sunday
@@ -425,22 +425,21 @@ pub(super) fn kraken_xstocks_session_status_now(overnight_enabled: bool) -> Stri
 /// so callers suppress them and skip equity snapshot work. Symbol-independent: the
 /// weekend closes every xStock regardless of its overnight-trading flag. Mirrors the
 /// weekend CLOSED branch of `kraken_xstocks_session_status_at`.
-pub(super) fn kraken_xstocks_weekend_closed_at(now_utc: chrono::DateTime<chrono::Utc>) -> bool {
-    use chrono::{Datelike, Timelike};
-    let now_et =
-        now_utc.naive_utc() + chrono::Duration::seconds(us_eastern_offset_seconds(now_utc));
+pub(super) fn kraken_xstocks_weekend_closed_at(now_utc: ::time::OffsetDateTime) -> bool {
+    let now_et = utc_wall_time(now_utc)
+        + ::time::SignedDuration::seconds(us_eastern_offset_seconds(now_utc));
     let minute_of_day = now_et.hour() as i64 * 60 + now_et.minute() as i64;
     const OVERNIGHT: i64 = 20 * 60; // 8:00 PM ET — Friday close / Sunday open
     match now_et.weekday() {
-        chrono::Weekday::Fri => minute_of_day >= OVERNIGHT,
-        chrono::Weekday::Sat => true,
-        chrono::Weekday::Sun => minute_of_day < OVERNIGHT,
+        ::time::Weekday::Friday => minute_of_day >= OVERNIGHT,
+        ::time::Weekday::Saturday => true,
+        ::time::Weekday::Sunday => minute_of_day < OVERNIGHT,
         _ => false,
     }
 }
 
 pub(super) fn kraken_xstocks_weekend_closed_now() -> bool {
-    kraken_xstocks_weekend_closed_at(chrono::Utc::now())
+    kraken_xstocks_weekend_closed_at(::time::OffsetDateTime::now_utc())
 }
 
 /// Escalating, bounded backoff (seconds) for the Nth consecutive Yahoo Chart

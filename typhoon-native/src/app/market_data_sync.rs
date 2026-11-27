@@ -1,4 +1,5 @@
 use super::*;
+use typhoon_engine::core::datetime::TimestampExt;
 use typhoon_engine::core::fallback_bars::yahoo_chart_supports_timeframe;
 
 const ALPACA_BATCH_FETCH_MAX_SYMBOLS: usize = 64;
@@ -1022,7 +1023,7 @@ impl TyphooNApp {
         if let Some(src) = canonical_source {
             *self.sync_throughput_window.entry(src).or_insert(0) += 1;
         }
-        let now_s = chrono::Utc::now().timestamp();
+        let now_s = ::time::OffsetDateTime::now_utc().unix_timestamp();
         let state = SyncCacheState {
             last_bar_ts_s: now_s,
             write_ts_s: now_s,
@@ -1513,7 +1514,9 @@ impl TyphooNApp {
         {
             return 0;
         }
-        if self.kraken_equities_sync_pause_until_ts > chrono::Utc::now().timestamp() {
+        if self.kraken_equities_sync_pause_until_ts
+            > ::time::OffsetDateTime::now_utc().unix_timestamp()
+        {
             return 0;
         }
         let enabled_timeframes = self.enabled_standard_sync_timeframes();
@@ -1558,7 +1561,11 @@ impl TyphooNApp {
         if self.cached_kraken_equities_sync_state_rev != Some(self.bg_rev) {
             let previous = std::mem::take(&mut self.cached_kraken_equities_sync_state);
             let mut rebuilt = self.build_source_cache_state_map("kraken-equities:");
-            merge_recent_sync_overrides(&mut rebuilt, &previous, chrono::Utc::now().timestamp());
+            merge_recent_sync_overrides(
+                &mut rebuilt,
+                &previous,
+                ::time::OffsetDateTime::now_utc().unix_timestamp(),
+            );
             self.cached_kraken_equities_sync_state = rebuilt;
             self.cached_kraken_equities_sync_state_rev = Some(self.bg_rev);
         }
@@ -1573,7 +1580,7 @@ impl TyphooNApp {
         let empty_no_data_keys = std::collections::HashSet::new();
         let empty_backfill = std::collections::HashMap::new();
         let mut dispatched = 0usize;
-        let now_s = chrono::Utc::now().timestamp();
+        let now_s = ::time::OffsetDateTime::now_utc().unix_timestamp();
         // Assist lanes (Alpaca/Yahoo) serve US-session instruments, so their
         // background staleness follows the equity clock. The native Kraken
         // equities lane below does not: Kraken quotes tokenized xStocks around
@@ -1706,7 +1713,9 @@ impl TyphooNApp {
         }
 
         if self.backfill_yahoo_chart_enabled && !fallback_timeframes.is_empty() {
-            if self.yahoo_chart_sync_pause_until_ts > chrono::Utc::now().timestamp() {
+            if self.yahoo_chart_sync_pause_until_ts
+                > ::time::OffsetDateTime::now_utc().unix_timestamp()
+            {
                 // Yahoo sync lane is on cooldown
             } else {
                 let yahoo_timeframes: Vec<String> = fallback_timeframes
@@ -2035,7 +2044,10 @@ impl TyphooNApp {
         else {
             return false;
         };
-        chrono::Utc::now().timestamp().saturating_sub(last) < window
+        ::time::OffsetDateTime::now_utc()
+            .unix_timestamp()
+            .saturating_sub(last)
+            < window
     }
 
     /// Snapshot the newest cached bar for an Alpaca cell at dispatch time, so
@@ -2151,11 +2163,15 @@ impl TyphooNApp {
         if self.cached_alpaca_sync_state_rev != Some(self.bg_rev) {
             let previous = std::mem::take(&mut self.cached_alpaca_sync_state);
             let mut rebuilt = self.build_alpaca_cache_state_map();
-            merge_recent_sync_overrides(&mut rebuilt, &previous, chrono::Utc::now().timestamp());
+            merge_recent_sync_overrides(
+                &mut rebuilt,
+                &previous,
+                ::time::OffsetDateTime::now_utc().unix_timestamp(),
+            );
             self.cached_alpaca_sync_state = rebuilt;
             self.cached_alpaca_sync_state_rev = Some(self.bg_rev);
         }
-        let now_s = chrono::Utc::now().timestamp();
+        let now_s = ::time::OffsetDateTime::now_utc().unix_timestamp();
         let state = self
             .cached_alpaca_sync_state
             .get(&(symbol.clone(), tf.to_string()))
@@ -2165,7 +2181,7 @@ impl TyphooNApp {
         if !focus
             && alpaca_background_sync_paused_until(
                 self.alpaca_sync_pause_until_ts,
-                chrono::Utc::now().timestamp(),
+                ::time::OffsetDateTime::now_utc().unix_timestamp(),
             )
         {
             return false;
@@ -2236,7 +2252,7 @@ impl TyphooNApp {
     /// (symbol, tf) tuples Kraken has ever served us — bounded by the
     /// universe size (≈ 100k), and a single i64 per entry.
     pub(super) fn kraken_ws_pair_is_fresh(&self, symbol: &str, tf: &str) -> bool {
-        let now_ms = chrono::Utc::now().timestamp_millis();
+        let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
         Self::kraken_ws_pair_is_fresh_at(&self.kraken_ws_fresh_until, symbol, tf, now_ms)
     }
 
@@ -2328,7 +2344,8 @@ impl TyphooNApp {
         if !self.backfill_yahoo_chart_enabled || !self.sync_timeframe_enabled(tf) {
             return false;
         }
-        if self.yahoo_chart_sync_pause_until_ts > chrono::Utc::now().timestamp() {
+        if self.yahoo_chart_sync_pause_until_ts > ::time::OffsetDateTime::now_utc().unix_timestamp()
+        {
             return false;
         }
         if !yahoo_chart_supports_timeframe(tf) {
@@ -2366,7 +2383,9 @@ impl TyphooNApp {
         {
             return false;
         }
-        if self.kraken_equities_sync_pause_until_ts > chrono::Utc::now().timestamp() {
+        if self.kraken_equities_sync_pause_until_ts
+            > ::time::OffsetDateTime::now_utc().unix_timestamp()
+        {
             return false;
         }
         let symbol = normalize_market_data_symbol(symbol)
@@ -2517,14 +2536,14 @@ impl TyphooNApp {
             source,
             symbol,
             timeframe,
-            chrono::Utc::now().timestamp(),
+            ::time::OffsetDateTime::now_utc().unix_timestamp(),
         )
     }
 
     pub(super) fn mark_fetch_queued(&mut self, source: &str, symbol: &str, timeframe: &str) {
         self.fetch_last_queued_ts.insert(
             fetch_queue_cooldown_key(source, symbol, timeframe),
-            chrono::Utc::now().timestamp(),
+            ::time::OffsetDateTime::now_utc().unix_timestamp(),
         );
     }
 
@@ -2619,7 +2638,7 @@ impl TyphooNApp {
         /// more often than derived writes can meaningfully change the answer.
         const INTERVAL_SECS: i64 = 300;
 
-        let now_s = chrono::Utc::now().timestamp();
+        let now_s = ::time::OffsetDateTime::now_utc().unix_timestamp();
         if now_s < self.alpaca_no_data_reconcile_next_ts {
             return;
         }
@@ -2669,7 +2688,7 @@ impl TyphooNApp {
         /// mark (~77k, low single-digit ms) and bars cannot vanish faster.
         const INTERVAL_SECS: i64 = 300;
 
-        let now_s = chrono::Utc::now().timestamp();
+        let now_s = ::time::OffsetDateTime::now_utc().unix_timestamp();
         if now_s < self.alpaca_backfill_complete_reconcile_next_ts {
             return;
         }
@@ -2729,7 +2748,7 @@ impl TyphooNApp {
         const SLICE: usize = 128;
         const INTERVAL_SECS: i64 = 900;
 
-        let now_s = chrono::Utc::now().timestamp();
+        let now_s = ::time::OffsetDateTime::now_utc().unix_timestamp();
         if now_s < self.alpaca_no_data_revalidate_next_ts {
             return;
         }
@@ -2788,7 +2807,7 @@ impl TyphooNApp {
         }
 
         let full_tilt = self.full_tilt_sync_enabled();
-        let now_s = chrono::Utc::now().timestamp();
+        let now_s = ::time::OffsetDateTime::now_utc().unix_timestamp();
         let market_idle = self.equity_market_is_idle();
         if alpaca_background_sync_paused_until(self.alpaca_sync_pause_until_ts, now_s) {
             return 0;
@@ -2807,7 +2826,11 @@ impl TyphooNApp {
         if self.cached_alpaca_sync_state_rev != Some(self.bg_rev) {
             let previous = std::mem::take(&mut self.cached_alpaca_sync_state);
             let mut rebuilt = self.build_alpaca_cache_state_map();
-            merge_recent_sync_overrides(&mut rebuilt, &previous, chrono::Utc::now().timestamp());
+            merge_recent_sync_overrides(
+                &mut rebuilt,
+                &previous,
+                ::time::OffsetDateTime::now_utc().unix_timestamp(),
+            );
             self.cached_alpaca_sync_state = rebuilt;
             self.cached_alpaca_sync_state_rev = Some(self.bg_rev);
         }
@@ -2941,7 +2964,11 @@ impl TyphooNApp {
         if self.cached_kraken_sync_state_rev != Some(self.bg_rev) {
             let previous = std::mem::take(&mut self.cached_kraken_sync_state);
             let mut rebuilt = self.build_source_cache_state_map("kraken:");
-            merge_recent_sync_overrides(&mut rebuilt, &previous, chrono::Utc::now().timestamp());
+            merge_recent_sync_overrides(
+                &mut rebuilt,
+                &previous,
+                ::time::OffsetDateTime::now_utc().unix_timestamp(),
+            );
             self.cached_kraken_sync_state = rebuilt;
             self.cached_kraken_sync_state_rev = Some(self.bg_rev);
         }
@@ -2955,7 +2982,7 @@ impl TyphooNApp {
             .unresolvable_fetch_keys_by_broker
             .get("kraken")
             .unwrap_or(&empty_no_data_keys);
-        let now_s = chrono::Utc::now().timestamp();
+        let now_s = ::time::OffsetDateTime::now_utc().unix_timestamp();
         let cursor_idx = sector_idx.min(self.kraken_spot_sync_cursors.len().saturating_sub(1));
         let mut cursor = self.kraken_spot_sync_cursors[cursor_idx];
         // Mirrors queue_kraken_fetch's symbol normalization.
@@ -3074,7 +3101,11 @@ impl TyphooNApp {
         if self.cached_kraken_futures_sync_state_rev != Some(self.bg_rev) {
             let previous = std::mem::take(&mut self.cached_kraken_futures_sync_state);
             let mut rebuilt = self.build_source_cache_state_map("kraken-futures:");
-            merge_recent_sync_overrides(&mut rebuilt, &previous, chrono::Utc::now().timestamp());
+            merge_recent_sync_overrides(
+                &mut rebuilt,
+                &previous,
+                ::time::OffsetDateTime::now_utc().unix_timestamp(),
+            );
             self.cached_kraken_futures_sync_state = rebuilt;
             self.cached_kraken_futures_sync_state_rev = Some(self.bg_rev);
         }
@@ -3088,7 +3119,7 @@ impl TyphooNApp {
             .unresolvable_fetch_keys_by_broker
             .get("kraken-futures")
             .unwrap_or(&empty_no_data_keys);
-        let now_s = chrono::Utc::now().timestamp();
+        let now_s = ::time::OffsetDateTime::now_utc().unix_timestamp();
         let cursor_idx = sector_idx.min(self.kraken_futures_sync_cursors.len().saturating_sub(1));
         let mut cursor = self.kraken_futures_sync_cursors[cursor_idx];
         // Mirrors queue_kraken_futures_fetch's symbol normalization.

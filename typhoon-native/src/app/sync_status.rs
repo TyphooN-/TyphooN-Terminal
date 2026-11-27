@@ -1,5 +1,6 @@
 use super::market_data_sync::normalize_kraken_equity_symbol_list;
 use super::*;
+use typhoon_engine::core::datetime::TimestampExt;
 use typhoon_engine::core::fallback_bars::yahoo_chart_supports_timeframe;
 
 const BAR_SYNC_STATS_VISIBLE_REFRESH: std::time::Duration = std::time::Duration::from_secs(1);
@@ -508,7 +509,7 @@ impl TyphooNApp {
                     });
                 });
 
-                let now = chrono::Utc::now().timestamp();
+                let now = ::time::OffsetDateTime::now_utc().unix_timestamp();
                 if self.kraken_equities_sync_pause_until_ts > now {
                     ui.separator();
                     ui.label(egui::RichText::new(format!(
@@ -731,7 +732,7 @@ impl BarSyncInputs {
     /// Run the full bar-sync matrix scan. Pure CPU over the owned snapshot — no
     /// app state, no I/O — so it is safe to call from a blocking worker thread.
     pub(super) fn compute(self) -> BarSyncResult {
-        let now_ms = chrono::Utc::now().timestamp_millis();
+        let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
         let prepared_equity_symbols = PreparedBarSyncEquitySymbols::new(
             &self.catalog_symbols,
             &self.demand_symbols,
@@ -929,7 +930,7 @@ impl BarSyncInputs {
         if self.catalog_symbols.is_empty() && self.demand_symbols.is_empty() {
             return;
         }
-        let now_ms = chrono::Utc::now().timestamp_millis();
+        let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
 
         for raw_tf in &self.timeframes {
             let Some(tf) = normalize_sync_timeframe_key(raw_tf) else {
@@ -1293,7 +1294,7 @@ mod tests {
 
     #[test]
     fn kraken_equity_ws_mid_timeframes_remain_native_health_rows() {
-        let now_s = chrono::Utc::now().timestamp();
+        let now_s = ::time::OffsetDateTime::now_utc().unix_timestamp();
         let detailed_stats = vec![
             ("kraken-equities:AAPL:15Min".to_string(), 42, now_s),
             ("kraken-equities:AAPL:4Hour".to_string(), 7, now_s),
@@ -1393,7 +1394,7 @@ mod tests {
 
     #[test]
     fn disabled_sync_timeframes_are_dropped_from_rows_and_percentages() {
-        let now_s = chrono::Utc::now().timestamp();
+        let now_s = ::time::OffsetDateTime::now_utc().unix_timestamp();
         let inputs = BarSyncInputs {
             detailed_stats: vec![
                 ("kraken:BTC/USD:1Min".into(), 10, now_s),
@@ -1590,7 +1591,7 @@ mod tests {
         no_data_keys_by_source.insert("kraken-equities".to_string(), kraken_no_data);
         let mut kraken_backfill_keys = std::collections::HashSet::new();
         kraken_backfill_keys.insert(alpaca_fetch_key("AAPL", "1Day"));
-        let now_s = chrono::Utc::now().timestamp();
+        let now_s = ::time::OffsetDateTime::now_utc().unix_timestamp();
         let aapl_key = "kraken-equities:AAPL:1Day".to_string();
 
         let inputs = BarSyncInputs {

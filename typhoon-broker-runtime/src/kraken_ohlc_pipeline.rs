@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
+use typhoon_engine::core::datetime::TimestampExt;
 
 use tokio::sync::mpsc;
 use typhoon_engine::broker::kraken::{
@@ -309,7 +310,7 @@ async fn run_ws_bar_writer(
                         if bars_seen_since_memory_check >= 1024 {
                             bars_seen_since_memory_check = 0;
                             if current_broker_memory_pressure() == BrokerMemoryPressure::PauseBroadFetches {
-                                let now_ms = chrono::Utc::now().timestamp_millis();
+                                let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
                                 let (to_flush, _open_to_drop) =
                                     partition_closed_bars(std::mem::take(&mut buffer), now_ms);
                                 if !to_flush.is_empty() {
@@ -337,7 +338,7 @@ async fn run_ws_bar_writer(
                             bar,
                         );
                         if buffer.len() >= WS_BAR_MAX_BUFFERED_BUCKETS {
-                            let now_ms = chrono::Utc::now().timestamp_millis();
+                            let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
                             let (to_flush, remaining) =
                                 partition_closed_bars(std::mem::take(&mut buffer), now_ms);
                             buffer = remaining;
@@ -353,7 +354,7 @@ async fn run_ws_bar_writer(
                 if buffer.is_empty() {
                     continue;
                 }
-                let now_ms = chrono::Utc::now().timestamp_millis();
+                let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
                 let (to_flush, remaining) =
                     partition_closed_bars(std::mem::take(&mut buffer), now_ms);
                 buffer = remaining;

@@ -1,3 +1,4 @@
+use crate::core::datetime::{TimestampExt, date_from_ymd, parse_rfc3339};
 use std::sync::Arc;
 
 use crate::broker::alpaca::AlpacaBroker;
@@ -82,18 +83,22 @@ fn alpaca_incremental_fetch_limit_at(
     let Some(period_s) = sync_timeframe_period_secs(timeframe) else {
         return 1000;
     };
-    let parsed = match chrono::DateTime::parse_from_rfc3339(after_ts) {
-        Ok(dt) => dt.with_timezone(&chrono::Utc),
+    let parsed = match parse_rfc3339(after_ts) {
+        Ok(dt) => dt.to_offset(::time::UtcOffset::UTC),
         Err(_) => return 1000,
     };
-    let age_s = now_s.saturating_sub(parsed.timestamp()).max(0);
+    let age_s = now_s.saturating_sub(parsed.unix_timestamp()).max(0);
     let gap_bars = ((age_s + period_s - 1) / period_s).max(1) as u32;
     let headroom = (gap_bars / 2).max(8);
     gap_bars.saturating_add(headroom).clamp(32, 1000)
 }
 
 fn alpaca_incremental_fetch_limit(timeframe: &str, after_timestamp: Option<&str>) -> u32 {
-    alpaca_incremental_fetch_limit_at(chrono::Utc::now().timestamp(), timeframe, after_timestamp)
+    alpaca_incremental_fetch_limit_at(
+        ::time::OffsetDateTime::now_utc().unix_timestamp(),
+        timeframe,
+        after_timestamp,
+    )
 }
 
 fn kraken_spot_native_timeframe(tf: &str) -> bool {
@@ -382,11 +387,7 @@ pub async fn run_alpaca_fetch_task(
     // and it stops; a symbol Alpaca has no recent data for never triggers (no
     // re-pull loop, no persisted marker needed).
     let force_intraday_heal = if matches!(timeframe.as_str(), "1Hour" | "4Hour") {
-        let parse_s = |ts: &str| {
-            chrono::DateTime::parse_from_rfc3339(ts)
-                .ok()
-                .map(|dt| dt.timestamp())
-        };
+        let parse_s = |ts: &str| parse_rfc3339(ts).ok().map(|dt| dt.unix_timestamp());
         let fine_tail_s = cache_handle
             .as_ref()
             .and_then(|c| {
@@ -690,11 +691,11 @@ pub async fn run_kraken_fetch_task(
     if needs_backfill {
         after_ts = None;
     }
-    let now_ms = chrono::Utc::now().timestamp_millis();
+    let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
     let start_ms = after_ts
         .as_deref()
-        .and_then(|ts| chrono::DateTime::parse_from_rfc3339(ts).ok())
-        .map(|dt| dt.with_timezone(&chrono::Utc).timestamp_millis())
+        .and_then(|ts| parse_rfc3339(ts).ok())
+        .map(|dt| dt.to_offset(::time::UtcOffset::UTC).unix_millis())
         .unwrap_or_else(|| {
             let target = kraken_sync_target_bars(&timeframe)
                 .unwrap_or(KRAKEN_SPOT_PROVIDER_WINDOW_BARS) as i64;
@@ -841,15 +842,15 @@ pub async fn run_kraken_futures_fetch_task(
         after_ts = None;
     }
 
-    let now_ms = chrono::Utc::now().timestamp_millis();
+    let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
     let start_ms = after_ts
         .as_deref()
-        .and_then(|ts| chrono::DateTime::parse_from_rfc3339(ts).ok())
-        .map(|dt| dt.with_timezone(&chrono::Utc).timestamp_millis())
+        .and_then(|ts| parse_rfc3339(ts).ok())
+        .map(|dt| dt.to_offset(::time::UtcOffset::UTC).unix_millis())
         .unwrap_or_else(|| {
-            chrono::NaiveDate::from_ymd_opt(2018, 1, 1)
-                .and_then(|d| d.and_hms_opt(0, 0, 0))
-                .map(|ndt| ndt.and_utc().timestamp_millis())
+            date_from_ymd(2018, 1, 1)
+                .and_then(|d| d.with_hms(0, 0, 0).ok())
+                .map(|ndt| ndt.assume_utc().unix_millis())
                 .unwrap_or(0)
         });
     let log_msg = if incremental.is_some() && needs_backfill {

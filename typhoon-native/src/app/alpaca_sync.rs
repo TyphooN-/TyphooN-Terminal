@@ -9,6 +9,8 @@ use super::normalize_market_data_symbol;
 use super::sync_workset::alpaca_sync_period_secs;
 use super::sync_workset::normalize_sync_timeframe_key;
 use std::collections::HashMap;
+#[cfg(test)]
+use typhoon_engine::core::datetime::parse_rfc3339;
 
 pub(super) const ALPACA_DEFAULT_HISTORICAL_RPM: u32 =
     typhoon_engine::broker::alpaca::DEFAULT_BAR_REQUESTS_PER_MINUTE;
@@ -120,11 +122,11 @@ fn alpaca_incremental_fetch_limit_at(
     let Some(period_s) = alpaca_sync_period_secs(timeframe) else {
         return 1000;
     };
-    let parsed = match chrono::DateTime::parse_from_rfc3339(after_ts) {
-        Ok(dt) => dt.with_timezone(&chrono::Utc),
+    let parsed = match parse_rfc3339(after_ts) {
+        Ok(dt) => dt.to_offset(::time::UtcOffset::UTC),
         Err(_) => return 1000,
     };
-    let age_s = now_s.saturating_sub(parsed.timestamp()).max(0);
+    let age_s = now_s.saturating_sub(parsed.unix_timestamp()).max(0);
     let gap_bars = ((age_s + period_s - 1) / period_s).max(1) as u32;
     let headroom = (gap_bars / 2).max(8);
     gap_bars.saturating_add(headroom).clamp(32, 1000)

@@ -20,7 +20,6 @@ use std::collections::{HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use chrono::Datelike;
 use tokio::sync::mpsc;
 use typhoon_engine::broker::alpaca::{AccountInfo, Bar as EngineBar, OrderInfo, PositionInfo};
 use typhoon_engine::core::backtest;

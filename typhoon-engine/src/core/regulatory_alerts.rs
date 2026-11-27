@@ -5,7 +5,7 @@
 //! SQLite so the UI can show warning badges without per-frame or startup network
 //! dependency.
 
-use chrono::{Datelike, Utc};
+use crate::core::datetime::parse_iso_date;
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -225,18 +225,23 @@ pub async fn fetch_regsho_threshold_entries() -> Result<(String, Vec<RegShoEntry
 
     // Fallback: try recent calendar days. Nasdaq publishes after market close;
     // weekends/holidays mean "today" often has no file yet.
-    let today = Utc::now().date_naive();
+    let today = ::time::OffsetDateTime::now_utc().date();
     for days_back in 0..=10 {
-        let Some(day) = today.checked_sub_days(chrono::Days::new(days_back)) else {
+        let Some(day) = today.checked_sub(::time::SignedDuration::days(days_back as i64)) else {
             continue;
         };
-        let ymd = format!("{:04}{:02}{:02}", day.year(), day.month(), day.day());
+        let ymd = format!("{:04}{:02}{:02}", day.year(), day.month() as u8, day.day());
         let url = format!("{NASDAQ_REGSHO_BASE}/nasdaqth{ymd}.txt");
         if let Ok(txt) = fetch_text(&client, &url).await {
             let rows = parse_regsho_threshold_txt(&txt);
             if !rows.is_empty() {
                 return Ok((
-                    format!("{:04}-{:02}-{:02}", day.year(), day.month(), day.day()),
+                    format!(
+                        "{:04}-{:02}-{:02}",
+                        day.year(),
+                        day.month() as u8,
+                        day.day()
+                    ),
                     rows,
                 ));
             }
@@ -474,11 +479,11 @@ pub fn ssr_triggered(last: f64, prev_close: f64) -> bool {
 
 /// Last ET calendar date the restriction covers for a trigger on
 /// `triggered_date` (YYYY-MM-DD): the next US trading day after the trigger.
-pub fn ssr_active_through(triggered_date: &str) -> Option<chrono::NaiveDate> {
-    let date = chrono::NaiveDate::parse_from_str(triggered_date.trim(), "%Y-%m-%d").ok()?;
+pub fn ssr_active_through(triggered_date: &str) -> Option<::time::Date> {
+    let date = parse_iso_date(triggered_date.trim()).ok()?;
     let mut next = date;
     for _ in 0..14 {
-        next = next.succ_opt()?;
+        next = next.next_day()?;
         if crate::core::market_session::is_us_market_trading_day(next) {
             return Some(next);
         }
@@ -501,7 +506,7 @@ pub fn upsert_ssr_alert(
         return Err("SSR alert: empty symbol".into());
     }
     let through = ssr_active_through(triggered_date)
-        .map(|d| d.format("%Y-%m-%d").to_string())
+        .map(|d| d.to_string())
         .unwrap_or_else(|| "next trading day".to_string());
     let details = format!(
         "Short Sale Restriction (Rule 201): {:.1}% below prior close ${:.2} on {} · active through {}",
@@ -524,7 +529,7 @@ pub fn upsert_ssr_alert(
 /// ET date `today` (YYYY-MM-DD). Returns how many were purged.
 pub fn purge_expired_ssr_alerts(conn: &Connection, today: &str) -> Result<usize, String> {
     create_regulatory_alert_tables(conn)?;
-    let Ok(today) = chrono::NaiveDate::parse_from_str(today.trim(), "%Y-%m-%d") else {
+    let Ok(today) = parse_iso_date(today.trim()) else {
         return Err(format!("SSR purge: bad date '{today}'"));
     };
     let mut stmt = conn

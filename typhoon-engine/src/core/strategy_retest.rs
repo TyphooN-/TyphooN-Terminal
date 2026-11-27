@@ -22,6 +22,7 @@
 //! the same threat boundary the store itself draws — not API-reachable evasions.
 
 use crate::broker::alpaca::Bar;
+use crate::core::datetime::parse_rfc3339;
 use crate::core::strategy_bayesian::BayesianStudyArtifact;
 use crate::core::strategy_cross_check::CrossCheckStudyArtifact;
 use crate::core::strategy_dataset::DatasetManifest;
@@ -2571,10 +2572,10 @@ fn verify_membership(
 
 fn verify_calendar_bounds(
     bounds: &CalendarWindowBounds,
-) -> Result<[chrono::DateTime<chrono::Utc>; 5], RetestError> {
+) -> Result<[::time::OffsetDateTime; 5], RetestError> {
     let parse = |value: &str| {
-        chrono::DateTime::parse_from_rfc3339(value)
-            .map(|instant| instant.with_timezone(&chrono::Utc))
+        parse_rfc3339(value)
+            .map(|instant| instant.to_offset(::time::UtcOffset::UTC))
             .map_err(|_| RetestError::Invalid("malformed calendar artifact boundary".into()))
     };
     let values = [
@@ -2598,14 +2599,14 @@ fn verify_calendar_bounds(
 
 fn verify_calendar_membership(
     membership: &ExactBarMembership,
-    start: chrono::DateTime<chrono::Utc>,
-    end: chrono::DateTime<chrono::Utc>,
+    start: ::time::OffsetDateTime,
+    end: ::time::OffsetDateTime,
 ) -> Result<(), RetestError> {
     let mut previous = None;
     for timestamp in &membership.timestamps {
-        let instant = chrono::DateTime::parse_from_rfc3339(timestamp)
+        let instant = parse_rfc3339(timestamp)
             .map_err(|_| RetestError::Invalid("malformed exact membership timestamp".into()))?
-            .with_timezone(&chrono::Utc);
+            .to_offset(::time::UtcOffset::UTC);
         if instant < start || instant >= end || previous.is_some_and(|prior| prior >= instant) {
             return Err(RetestError::Invalid(
                 "calendar membership falls outside its exact window".into(),

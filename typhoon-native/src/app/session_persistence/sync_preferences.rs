@@ -1,4 +1,5 @@
 use super::*;
+use typhoon_engine::core::datetime::TimestampExt;
 
 pub(super) fn persisted_bar_zstd_level(value: &serde_json::Value, current: i32) -> i32 {
     value["bar_zstd_level"]
@@ -287,7 +288,7 @@ impl TyphooNApp {
         // Re-evaluate at most once per minute regardless of outcome.
         self.auto_compact_next_check_at = now + std::time::Duration::from_secs(60);
 
-        let now_ms = chrono::Utc::now().timestamp_millis();
+        let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
         // Stale-flag guard: if a compact has been "in progress" for longer than
         // any sane run (8h), assume the completion log was lost and reset so the
         // gate can recover on its own.

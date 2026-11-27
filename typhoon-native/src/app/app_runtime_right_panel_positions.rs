@@ -1,4 +1,5 @@
 use super::*;
+use typhoon_engine::core::datetime::{TimestampExt, from_unix_millis};
 
 fn alpaca_position_groups_should_render(
     show_alpaca_positions: bool,
@@ -479,7 +480,7 @@ impl TyphooNApp {
                         }
                     });
                     let quote_meta = self.kraken_equity_quote_meta_for_symbol(&pos.symbol);
-                    let now_ms = chrono::Utc::now().timestamp_millis();
+                    let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
                     let (quote_label, quote_color) = if let Some(meta) = quote_meta {
                         let age_secs = ((now_ms - meta.received_at_ms).max(0) / 1000) as i64;
                         let delayed = if meta.delayed { " delayed" } else { "" };
@@ -546,7 +547,7 @@ impl TyphooNApp {
                                 .small(),
                         )
                         .on_hover_text(if let Some(meta) = quote_meta {
-                            let quote_ts = chrono::DateTime::from_timestamp_millis(
+                            let quote_ts = from_unix_millis(
                                 meta.quote_time_ms,
                             )
                             .map(|dt| dt.to_rfc3339())
@@ -555,7 +556,7 @@ impl TyphooNApp {
                                 "Kraken equity quote overlay: last={} quote_ts={} received_ts={}{}",
                                 format_price(meta.price),
                                 quote_ts,
-                                chrono::DateTime::from_timestamp_millis(
+                                from_unix_millis(
                                     meta.received_at_ms,
                                 )
                                 .map(|dt| dt.to_rfc3339())

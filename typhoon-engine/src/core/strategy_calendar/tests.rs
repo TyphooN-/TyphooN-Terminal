@@ -1,9 +1,10 @@
 use super::*;
+use crate::core::datetime::{TimestampExt, parse_iso_date, parse_rfc3339};
 
 fn utc_ns(value: &str) -> i64 {
-    chrono::DateTime::parse_from_rfc3339(value)
+    parse_rfc3339(value)
         .expect("valid timestamp")
-        .timestamp_nanos_opt()
+        .unix_nanos_i64()
         .expect("timestamp fits")
 }
 
@@ -19,8 +20,8 @@ fn us_equity_sessions_are_dst_correct_and_half_open() {
     assert!(calendar.is_open_at_ns(utc_ns("2026-01-05T14:30:00Z")));
 }
 
-fn local_date(value: &str) -> chrono::NaiveDate {
-    chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d").expect("valid date")
+fn local_date(value: &str) -> ::time::Date {
+    parse_iso_date(value).expect("valid date")
 }
 
 fn exception(date: &str) -> CalendarException {

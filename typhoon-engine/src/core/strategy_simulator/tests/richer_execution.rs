@@ -1,3 +1,4 @@
+use crate::core::datetime::{TimestampExt, parse_rfc3339};
 use crate::core::strategy_calendar::{TradingCalendar, TradingCalendarSpec};
 use crate::core::strategy_corporate::{
     CashInLieuPricing, CorporateAction, CorporateActionKind, CorporateActionSchedule,
@@ -80,9 +81,9 @@ fn fill_deserialization_defaults_legacy_currency_fields_to_parity() {
 
 #[test]
 fn closed_session_rejects_or_queues_without_an_out_of_session_fill() {
-    let monday_open_ns = chrono::DateTime::parse_from_rfc3339("2026-03-09T13:29:00Z")
+    let monday_open_ns = parse_rfc3339("2026-03-09T13:29:00Z")
         .unwrap()
-        .timestamp_nanos_opt()
+        .unix_nanos_i64()
         .unwrap();
     let bars = (0..3)
         .map(|index| SimBar {

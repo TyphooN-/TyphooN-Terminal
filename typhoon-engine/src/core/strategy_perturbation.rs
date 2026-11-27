@@ -13,6 +13,7 @@
 //! perturbation that would have leaked a future bar into a decision.
 
 use crate::broker::alpaca::Bar;
+use crate::core::datetime::parse_rfc3339;
 use crate::core::strategy_dataset::DatasetManifest;
 use crate::core::strategy_ir::{
     CommissionModel, ParamValue, SlippageModel, SpreadModel, StrategyExecutionConfig, StrategyIr,
@@ -531,7 +532,7 @@ impl PerturbationStudyArtifact {
         config: &StrategyExecutionConfig,
         baseline: &Candidate,
         neighbourhood: &[usize],
-        source_bounds: (chrono::DateTime<chrono::Utc>, chrono::DateTime<chrono::Utc>),
+        source_bounds: (::time::OffsetDateTime, ::time::OffsetDateTime),
     ) -> Result<(), RetestError> {
         if !is_id(&trial.strategy_id)
             || !is_id(&trial.config_id)
@@ -1365,9 +1366,9 @@ fn trial_seed(family_seed: u64, trial_n: usize) -> u64 {
     digest_prefix(hasher)
 }
 
-fn parse_instant(value: &str) -> Result<chrono::DateTime<chrono::Utc>, RetestError> {
-    chrono::DateTime::parse_from_rfc3339(value)
-        .map(|instant| instant.with_timezone(&chrono::Utc))
+fn parse_instant(value: &str) -> Result<::time::OffsetDateTime, RetestError> {
+    parse_rfc3339(value)
+        .map(|instant| instant.to_offset(::time::UtcOffset::UTC))
         .map_err(|_| RetestError::Invalid("malformed perturbation timestamp".into()))
 }
 

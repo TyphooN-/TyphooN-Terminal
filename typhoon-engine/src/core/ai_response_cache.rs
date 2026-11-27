@@ -83,7 +83,7 @@ fn hex_encode(bytes: &[u8]) -> String {
 }
 
 fn now_ts() -> i64 {
-    chrono::Utc::now().timestamp()
+    ::time::OffsetDateTime::now_utc().unix_timestamp()
 }
 
 /// Create the table if it doesn't yet exist. Idempotent.

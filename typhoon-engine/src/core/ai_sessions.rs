@@ -61,7 +61,7 @@ const INDEX_KEY: &str = "ai:sessions:index";
 const MAX_INDEX: usize = 500;
 
 fn now_ts() -> i64 {
-    chrono::Utc::now().timestamp()
+    ::time::OffsetDateTime::now_utc().unix_timestamp()
 }
 
 fn session_key(provider: &str, session_id: &str) -> String {

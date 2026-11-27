@@ -89,7 +89,7 @@ pub(super) async fn fetch_and_parse_form4(
 
     let (trades_inserted, alerts_created) = tokio::task::spawn_blocking(move || {
         let conn = open_conn(&db)?;
-        let now = chrono::Utc::now().timestamp();
+        let now = ::time::OffsetDateTime::now_utc().unix_timestamp();
         let mut trades = 0usize;
         let mut alerts = 0usize;
 

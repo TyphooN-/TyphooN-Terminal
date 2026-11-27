@@ -1233,8 +1233,8 @@ fn week_key(ts_ms: i64) -> i64 {
     (ts_ms.div_euclid(86_400_000) + 3).div_euclid(7)
 }
 fn month_key(ts_ms: i64) -> i64 {
-    use chrono::Datelike;
-    chrono::DateTime::from_timestamp(ts_ms / 1000, 0)
+    ::time::OffsetDateTime::from_unix_timestamp(ts_ms / 1000)
+        .ok()
         .map_or(0, |dt| dt.year() as i64 * 100 + dt.month() as i64)
 }
 
@@ -2104,20 +2104,24 @@ pub fn compute_atr_projection_levels(
         // For monthly, align to start of month; for weekly, align to Monday 00:00 UTC
         let current_htf_start = if htf_minutes >= 43200 {
             // Monthly: start of current month
-            let dt = chrono::DateTime::from_timestamp(last_ts / 1000, 0).unwrap_or_default();
-            use chrono::Datelike;
-            chrono::NaiveDate::from_ymd_opt(dt.year(), dt.month(), 1)
-                .and_then(|d| d.and_hms_opt(0, 0, 0))
-                .map(|ndt| ndt.and_utc().timestamp() * 1000)
+            let dt = ::time::OffsetDateTime::from_unix_timestamp(last_ts / 1000)
+                .ok()
+                .unwrap_or(::time::OffsetDateTime::UNIX_EPOCH);
+            ::time::Date::from_calendar_date(dt.year(), dt.month(), 1)
+                .ok()
+                .and_then(|d| d.with_hms(0, 0, 0).ok())
+                .map(|ndt| ndt.assume_utc().unix_timestamp() * 1000)
                 .unwrap_or(last_ts)
         } else if htf_minutes >= 10080 {
             // Weekly: start of current week (Monday 00:00 UTC)
-            let dt = chrono::DateTime::from_timestamp(last_ts / 1000, 0).unwrap_or_default();
-            use chrono::Datelike;
-            let days_since_mon = dt.weekday().num_days_from_monday() as i64;
-            let mon = dt.date_naive() - chrono::Duration::days(days_since_mon);
-            mon.and_hms_opt(0, 0, 0)
-                .map(|ndt| ndt.and_utc().timestamp() * 1000)
+            let dt = ::time::OffsetDateTime::from_unix_timestamp(last_ts / 1000)
+                .ok()
+                .unwrap_or(::time::OffsetDateTime::UNIX_EPOCH);
+            let days_since_mon = dt.weekday().number_days_from_monday() as i64;
+            let mon = dt.date() - ::time::SignedDuration::days(days_since_mon);
+            mon.with_hms(0, 0, 0)
+                .ok()
+                .map(|ndt| ndt.assume_utc().unix_timestamp() * 1000)
                 .unwrap_or(last_ts)
         } else {
             // Standard: floor to HTF period
@@ -2204,20 +2208,24 @@ pub fn aggregate_bars_to_htf(bars: &[Bar], htf_minutes: u32) -> Vec<Bar> {
     for bar in bars {
         let bar_period = if htf_minutes >= 43200 {
             // Monthly alignment
-            let dt = chrono::DateTime::from_timestamp(bar.ts_ms / 1000, 0).unwrap_or_default();
-            use chrono::Datelike;
-            chrono::NaiveDate::from_ymd_opt(dt.year(), dt.month(), 1)
-                .and_then(|d| d.and_hms_opt(0, 0, 0))
-                .map(|ndt| ndt.and_utc().timestamp() * 1000)
+            let dt = ::time::OffsetDateTime::from_unix_timestamp(bar.ts_ms / 1000)
+                .ok()
+                .unwrap_or(::time::OffsetDateTime::UNIX_EPOCH);
+            ::time::Date::from_calendar_date(dt.year(), dt.month(), 1)
+                .ok()
+                .and_then(|d| d.with_hms(0, 0, 0).ok())
+                .map(|ndt| ndt.assume_utc().unix_timestamp() * 1000)
                 .unwrap_or(bar.ts_ms)
         } else if htf_minutes >= 10080 {
             // Weekly alignment (Monday 00:00)
-            let dt = chrono::DateTime::from_timestamp(bar.ts_ms / 1000, 0).unwrap_or_default();
-            use chrono::Datelike;
-            let days_since_mon = dt.weekday().num_days_from_monday() as i64;
-            let mon = dt.date_naive() - chrono::Duration::days(days_since_mon);
-            mon.and_hms_opt(0, 0, 0)
-                .map(|ndt| ndt.and_utc().timestamp() * 1000)
+            let dt = ::time::OffsetDateTime::from_unix_timestamp(bar.ts_ms / 1000)
+                .ok()
+                .unwrap_or(::time::OffsetDateTime::UNIX_EPOCH);
+            let days_since_mon = dt.weekday().number_days_from_monday() as i64;
+            let mon = dt.date() - ::time::SignedDuration::days(days_since_mon);
+            mon.with_hms(0, 0, 0)
+                .ok()
+                .map(|ndt| ndt.assume_utc().unix_timestamp() * 1000)
                 .unwrap_or(bar.ts_ms)
         } else {
             (bar.ts_ms / htf_ms) * htf_ms

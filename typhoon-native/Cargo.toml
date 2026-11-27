@@ -67,7 +67,7 @@ reqwest = { workspace = true, features = ["json", "rustls"] }
 rustls = { workspace = true, features = ["std", "aws_lc_rs"] }
 
 # Date/time formatting (for chart time axis labels)
-chrono = { workspace = true }
+time = { workspace = true }
 
 # Native file dialog
 # Synchronous dialogs use the desktop portal. No parent window handle is passed,

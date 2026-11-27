@@ -441,8 +441,8 @@ impl TyphooNApp {
                                                 == Some(group_idx);
                                             let source_count = 1 + alternates.len();
                                             let ts = if a.published_at > 0 {
-                                                chrono::DateTime::from_timestamp(a.published_at, 0)
-                                                    .map(|d| d.format("%Y-%m-%d %H:%M").to_string())
+                                                ::time::OffsetDateTime::from_unix_timestamp(a.published_at).ok()
+                                                    .map(|d| d.format(::time::macros::format_description!("[year]-[month]-[day] [hour]:[minute]")).unwrap_or_default())
                                                     .unwrap_or_default()
                                             } else { String::new() };
                                             let sent_color = match a.sentiment.as_str() {
@@ -661,8 +661,8 @@ impl TyphooNApp {
                                                 ui.label(egui::RichText::new(format!("· {}", &a.provider)).color(AXIS_TEXT));
                                             }
                                             if a.published_at > 0 {
-                                                let ts = chrono::DateTime::from_timestamp(a.published_at, 0)
-                                                    .map(|d| d.format("%Y-%m-%d %H:%M UTC").to_string())
+                                                let ts = ::time::OffsetDateTime::from_unix_timestamp(a.published_at).ok()
+                                                    .map(|d| d.format(::time::macros::format_description!("[year]-[month]-[day] [hour]:[minute] UTC")).unwrap_or_default())
                                                     .unwrap_or_default();
                                                 ui.label(egui::RichText::new(format!("· {}", ts)).color(AXIS_TEXT));
                                             }

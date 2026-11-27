@@ -130,7 +130,8 @@ impl TyphooNApp {
                         }
                         if updated_from_cache {
                             self.watchlist_rows = rows;
-                            self.watchlist_last_update_ts = chrono::Utc::now().timestamp();
+                            self.watchlist_last_update_ts =
+                                ::time::OffsetDateTime::now_utc().unix_timestamp();
                             self.rebuild_watchlist_live_index();
                         }
                     }

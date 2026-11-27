@@ -151,11 +151,8 @@ impl TyphooNApp {
                         .iter()
                         .map(|(primary_index, alternates)| {
                             let a = &self.news_full_articles[*primary_index];
-                            let dt = chrono::DateTime::<chrono::Utc>::from_timestamp(
-                                a.published_at,
-                                0,
-                            )
-                            .map(|d| d.format("%Y-%m-%d").to_string())
+                            let dt = ::time::OffsetDateTime::from_unix_timestamp(a.published_at).ok()
+                            .map(|d| d.date().to_string())
                             .unwrap_or_else(|| "—".to_string());
                             let source = if a.provider.is_empty() {
                                 a.source.clone()

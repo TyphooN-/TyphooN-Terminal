@@ -776,70 +776,51 @@ fn rmi_compute_oscillating() {
 
 #[test]
 fn third_friday_identification() {
-    use chrono::NaiveDate;
     // 2026-04-17 is the 3rd Friday of April 2026
-    assert!(is_third_friday(
-        &NaiveDate::from_ymd_opt(2026, 4, 17).unwrap()
-    ));
+    assert!(is_third_friday(&date_from_ymd(2026, 4, 17).unwrap()));
     // 2026-04-10 is the 2nd Friday
-    assert!(!is_third_friday(
-        &NaiveDate::from_ymd_opt(2026, 4, 10).unwrap()
-    ));
+    assert!(!is_third_friday(&date_from_ymd(2026, 4, 10).unwrap()));
     // 2026-03-20 is the 3rd Friday of March (triple witching)
-    assert!(is_third_friday(
-        &NaiveDate::from_ymd_opt(2026, 3, 20).unwrap()
-    ));
+    assert!(is_third_friday(&date_from_ymd(2026, 3, 20).unwrap()));
 }
 
 #[test]
 fn triple_witching_months() {
-    use chrono::NaiveDate;
     // 3rd Fridays of Mar/Jun/Sep/Dec 2026
-    assert!(is_triple_witching(
-        &NaiveDate::from_ymd_opt(2026, 3, 20).unwrap()
-    ));
-    assert!(is_triple_witching(
-        &NaiveDate::from_ymd_opt(2026, 6, 19).unwrap()
-    ));
-    assert!(is_triple_witching(
-        &NaiveDate::from_ymd_opt(2026, 9, 18).unwrap()
-    ));
-    assert!(is_triple_witching(
-        &NaiveDate::from_ymd_opt(2026, 12, 18).unwrap()
-    ));
+    assert!(is_triple_witching(&date_from_ymd(2026, 3, 20).unwrap()));
+    assert!(is_triple_witching(&date_from_ymd(2026, 6, 19).unwrap()));
+    assert!(is_triple_witching(&date_from_ymd(2026, 9, 18).unwrap()));
+    assert!(is_triple_witching(&date_from_ymd(2026, 12, 18).unwrap()));
     // April 3rd Friday is not TW
-    assert!(!is_triple_witching(
-        &NaiveDate::from_ymd_opt(2026, 4, 17).unwrap()
-    ));
+    assert!(!is_triple_witching(&date_from_ymd(2026, 4, 17).unwrap()));
 }
 
 #[test]
 fn classify_expiration_categories() {
-    use chrono::NaiveDate;
-    let ref_date = NaiveDate::from_ymd_opt(2026, 4, 17).unwrap();
+    let ref_date = date_from_ymd(2026, 4, 17).unwrap();
     // Next week Friday (short horizon) → WEEKLY
-    let weekly = NaiveDate::from_ymd_opt(2026, 4, 24).unwrap();
+    let weekly = date_from_ymd(2026, 4, 24).unwrap();
     assert_eq!(classify_expiration(&weekly, &ref_date), "WEEKLY");
     // 3rd Friday of May 2026 → MONTHLY
-    let monthly = NaiveDate::from_ymd_opt(2026, 5, 15).unwrap();
+    let monthly = date_from_ymd(2026, 5, 15).unwrap();
     assert_eq!(classify_expiration(&monthly, &ref_date), "MONTHLY");
     // 3rd Friday of June 2026 → TRIPLE_WITCHING
-    let tw = NaiveDate::from_ymd_opt(2026, 6, 19).unwrap();
+    let tw = date_from_ymd(2026, 6, 19).unwrap();
     assert_eq!(classify_expiration(&tw, &ref_date), "TRIPLE_WITCHING");
     // 3rd Friday > 270 days out → LEAPS
-    let leaps = NaiveDate::from_ymd_opt(2028, 1, 21).unwrap();
+    let leaps = date_from_ymd(2028, 1, 21).unwrap();
     assert_eq!(classify_expiration(&leaps, &ref_date), "LEAPS");
 }
 
 #[test]
 fn market_calendar_emits_fridays() {
-    use chrono::{Datelike, NaiveDate, Weekday};
-    let from = NaiveDate::from_ymd_opt(2026, 4, 17).unwrap();
+    use ::time::Weekday;
+    let from = date_from_ymd(2026, 4, 17).unwrap();
     let cal = compute_market_calendar(from, 60);
     assert!(!cal.is_empty());
     for e in &cal {
-        let d = NaiveDate::parse_from_str(&e.date, "%Y-%m-%d").unwrap();
-        assert_eq!(d.weekday(), Weekday::Fri);
+        let d = parse_iso_date(&e.date).unwrap();
+        assert_eq!(d.weekday(), Weekday::Friday);
         assert!(e.days_from_now >= 0);
     }
     // ~8-9 Fridays in a 60-day horizon starting from a Friday

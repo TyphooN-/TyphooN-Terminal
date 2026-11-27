@@ -25,10 +25,11 @@ pub async fn handle_external_feed_command(
             // Otherwise fall back to ForexFactory weekly XML (free, no key, ForexFactory-parity data).
             let client = reqwest::Client::new();
             if !finnhub_key.is_empty() {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
-                let next_week = (chrono::Utc::now() + chrono::Duration::days(7))
-                    .format("%Y-%m-%d")
-                    .to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
+                let next_week = (::time::OffsetDateTime::now_utc()
+                    + ::time::SignedDuration::days(7))
+                .date()
+                .to_string();
                 let url = format!(
                     "https://finnhub.io/api/v1/calendar/economic?from={}&to={}&token={}",
                     today, next_week, finnhub_key
@@ -67,10 +68,13 @@ pub async fn handle_external_feed_command(
                         .into_iter()
                         .map(|e| {
                             // Flatten MM-DD-YYYY + time into ISO-ish "YYYY-MM-DD HH:MM"
-                            let date_str = if let Ok(d) =
-                                chrono::NaiveDate::parse_from_str(&e.date, "%m-%d-%Y")
-                            {
-                                format!("{} {}", d.format("%Y-%m-%d"), e.time)
+                            let date_str = if let Ok(d) = ::time::Date::parse(
+                                &e.date,
+                                ::time::macros::format_description!(
+                                    "[month padding:none]-[day padding:none]-[year]"
+                                ),
+                            ) {
+                                format!("{d} {}", e.time)
                             } else {
                                 format!("{} {}", e.date, e.time)
                             };

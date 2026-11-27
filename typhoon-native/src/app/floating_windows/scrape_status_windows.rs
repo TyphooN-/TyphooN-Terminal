@@ -1193,7 +1193,7 @@ impl TyphooNApp {
                                     ui.strong("Symbol");
                                     ui.strong("Company");
                                     ui.end_row();
-                                    let today = chrono::Utc::now().date_naive();
+                                    let today = ::time::OffsetDateTime::now_utc().date();
                                     for row in self.bg.upcoming_earnings.iter() {
                                         // PERF: fundamentals.symbol is always uppercase (parse_yahoo_data).
                                         if filter_active

@@ -18,11 +18,11 @@
 //! No stage can name the final holdout: a lease never carries that partition (§7.8).
 
 use crate::broker::alpaca::Bar;
+use crate::core::datetime::{TimestampExt, parse_rfc3339};
 use crate::core::strategy_dataset::DatasetManifest;
 use crate::core::strategy_ir::{ParamRange, ParamValue, StrategyIr};
 use crate::core::strategy_metrics::MetricValue;
 use crate::core::strategy_report::StrategyReportArtifact;
-use chrono::{DateTime, SecondsFormat, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -779,9 +779,9 @@ impl CalendarFoldPlan {
         }
         let mut parsed = Vec::with_capacity(timestamps.len());
         for timestamp in timestamps {
-            let instant = DateTime::parse_from_rfc3339(timestamp)
+            let instant = parse_rfc3339(timestamp)
                 .map_err(|_| invalid_fold("malformed ISO-8601 bar timestamp"))?
-                .with_timezone(&Utc);
+                .to_offset(::time::UtcOffset::UTC);
             if parsed.last().is_some_and(|previous| previous >= &instant) {
                 return Err(invalid_fold(
                     "bar timestamps must be strictly increasing and unique",
@@ -794,44 +794,44 @@ impl CalendarFoldPlan {
         let last = *parsed
             .last()
             .ok_or_else(|| invalid_fold("missing timestamp horizon"))?;
-        let train = TimeDelta::try_seconds(config.train_seconds)
+        let train = checked_duration_seconds(config.train_seconds)
             .ok_or_else(|| invalid_fold("calendar train duration overflow"))?;
-        let test = TimeDelta::try_seconds(config.test_seconds)
+        let test = checked_duration_seconds(config.test_seconds)
             .ok_or_else(|| invalid_fold("calendar test duration overflow"))?;
-        let step = TimeDelta::try_seconds(config.step_seconds)
+        let step = checked_duration_seconds(config.step_seconds)
             .ok_or_else(|| invalid_fold("calendar step duration overflow"))?;
-        let purge = TimeDelta::try_seconds(config.purge_seconds)
+        let purge = checked_duration_seconds(config.purge_seconds)
             .ok_or_else(|| invalid_fold("calendar purge duration overflow"))?;
-        let embargo = TimeDelta::try_seconds(config.embargo_seconds)
+        let embargo = checked_duration_seconds(config.embargo_seconds)
             .ok_or_else(|| invalid_fold("calendar embargo duration overflow"))?;
         let initial_train_end = first
-            .checked_add_signed(train)
+            .checked_add(train)
             .ok_or_else(|| invalid_fold("calendar train boundary overflow"))?;
         let initial_purge_end = initial_train_end
-            .checked_add_signed(purge)
+            .checked_add(purge)
             .ok_or_else(|| invalid_fold("calendar purge boundary overflow"))?;
         let mut test_start = initial_purge_end
-            .checked_add_signed(embargo)
+            .checked_add(embargo)
             .ok_or_else(|| invalid_fold("calendar embargo boundary overflow"))?;
         let mut folds = Vec::new();
         loop {
             let test_end = test_start
-                .checked_add_signed(test)
+                .checked_add(test)
                 .ok_or_else(|| invalid_fold("calendar test boundary overflow"))?;
             if test_end > last {
                 break;
             }
             let purge_end = test_start
-                .checked_sub_signed(embargo)
+                .checked_sub(embargo)
                 .ok_or_else(|| invalid_fold("calendar embargo boundary underflow"))?;
             let train_end = purge_end
-                .checked_sub_signed(purge)
+                .checked_sub(purge)
                 .ok_or_else(|| invalid_fold("calendar purge boundary underflow"))?;
             let train_start = if config.anchored {
                 first
             } else {
                 train_end
-                    .checked_sub_signed(train)
+                    .checked_sub(train)
                     .ok_or_else(|| invalid_fold("calendar train boundary underflow"))?
             };
             let train_range = timestamp_range(&parsed, train_start, train_end);
@@ -860,7 +860,7 @@ impl CalendarFoldPlan {
                 },
             });
             test_start = test_start
-                .checked_add_signed(step)
+                .checked_add(step)
                 .ok_or_else(|| invalid_fold("calendar step boundary overflow"))?;
         }
         if folds.is_empty() {
@@ -904,18 +904,24 @@ fn validate_calendar_config(config: CalendarWalkForwardConfig) -> Result<(), Opt
     Ok(())
 }
 
+// Preserve the existing millisecond-representable bound for persisted configs.
+fn checked_duration_seconds(seconds: i64) -> Option<::time::SignedDuration> {
+    seconds.checked_mul(1_000)?;
+    Some(::time::SignedDuration::seconds(seconds))
+}
+
 fn timestamp_range(
-    timestamps: &[DateTime<Utc>],
-    start: DateTime<Utc>,
-    end: DateTime<Utc>,
+    timestamps: &[::time::OffsetDateTime],
+    start: ::time::OffsetDateTime,
+    end: ::time::OffsetDateTime,
 ) -> Range<usize> {
     let range_start = timestamps.partition_point(|timestamp| timestamp < &start);
     let range_end = timestamps.partition_point(|timestamp| timestamp < &end);
     range_start..range_end
 }
 
-fn iso_utc(value: DateTime<Utc>) -> String {
-    value.to_rfc3339_opts(SecondsFormat::AutoSi, true)
+fn iso_utc(value: ::time::OffsetDateTime) -> String {
+    value.to_rfc3339_z()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

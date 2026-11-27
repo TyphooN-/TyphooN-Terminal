@@ -1094,13 +1094,14 @@ pub(crate) fn parse_yahoo_option_expiry(
         .and_then(|x| x.as_i64())
         .unwrap_or(0);
     let expiration = if exp_ts > 0 {
-        chrono::DateTime::<chrono::Utc>::from_timestamp(exp_ts, 0)
-            .map(|d| d.format("%Y-%m-%d").to_string())
+        ::time::OffsetDateTime::from_unix_timestamp(exp_ts)
+            .ok()
+            .map(|d| d.date().to_string())
             .unwrap_or_default()
     } else {
         String::new()
     };
-    let now = chrono::Utc::now().timestamp();
+    let now = ::time::OffsetDateTime::now_utc().unix_timestamp();
     let days_to_expiry = if exp_ts > now {
         (exp_ts - now) / 86400
     } else {

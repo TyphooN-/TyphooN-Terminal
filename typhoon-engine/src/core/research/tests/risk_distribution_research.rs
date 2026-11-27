@@ -1,5 +1,7 @@
 // ── Research section ──
 
+use crate::core::datetime::date_from_ymd;
+
 #[test]
 fn retskew_snapshot_roundtrip() {
     let c = rusqlite::Connection::open_in_memory().unwrap();
@@ -1820,12 +1822,11 @@ fn doweffect_compute_dated_series() {
     // 2 years of real-calendar weekdays starting 2022-01-03 (Monday).
     // Walk calendar, skip weekends. Inject a "Friday rally" pattern:
     // Fridays close above open; Mondays close below.
-    use chrono::{Datelike, Duration, NaiveDate};
-    let mut d = NaiveDate::from_ymd_opt(2022, 1, 3).unwrap();
+    let mut d = date_from_ymd(2022, 1, 3).unwrap();
     let mut bars: Vec<HistoricalPriceRow> = Vec::new();
     let mut i = 0_i32;
     while bars.len() < 500 {
-        let w = d.weekday().num_days_from_monday();
+        let w = d.weekday().number_days_from_monday();
         if w < 5 {
             let open = 100.0 + (i as f64) * 0.01;
             let close = match w {
@@ -1834,7 +1835,7 @@ fn doweffect_compute_dated_series() {
                 _ => open * (1.0 + ((i % 3) as f64 - 1.0) * 0.001),
             };
             bars.push(HistoricalPriceRow {
-                date: d.format("%Y-%m-%d").to_string(),
+                date: d.to_string(),
                 open,
                 high: open.max(close) + 0.1,
                 low: open.min(close) - 0.1,
@@ -1846,7 +1847,7 @@ fn doweffect_compute_dated_series() {
             });
             i += 1;
         }
-        d = d + Duration::days(1);
+        d = d + ::time::SignedDuration::days(1);
     }
     let snap = compute_doweffect_snapshot("T", "2026-04-15", &bars);
     assert_ne!(snap.dow_label, "INSUFFICIENT_DATA");

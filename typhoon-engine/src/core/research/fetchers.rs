@@ -1,4 +1,6 @@
 use super::*;
+#[cfg(test)]
+use crate::core::datetime::parse_iso_date;
 
 // ── fetchers ───────────────────────────────────────────────────────
 
@@ -686,8 +688,9 @@ pub(crate) fn parse_yahoo_stock_splits_value(
     let mut rows = Vec::new();
     for event in splits.values() {
         let ts = event["date"].as_i64().unwrap_or(0);
-        let date = chrono::DateTime::from_timestamp(ts, 0)
-            .map(|dt| dt.date_naive().to_string())
+        let date = ::time::OffsetDateTime::from_unix_timestamp(ts)
+            .ok()
+            .map(|dt| dt.date().to_string())
             .unwrap_or_default();
         if date.is_empty() {
             continue;
@@ -1342,7 +1345,7 @@ pub async fn fetch_yahoo_options_chain(
 
     let first_payload = fetch_yahoo_options_payload(client, symbol, None).await?;
     let first_result = yahoo_options_result(&first_payload)?;
-    let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+    let today = ::time::OffsetDateTime::now_utc().date().to_string();
     let underlying_price = first_result
         .pointer("/quote/regularMarketPrice")
         .and_then(|x| x.as_f64())
@@ -1433,12 +1436,13 @@ mod stock_split_fetch_tests {
     use super::*;
 
     fn unix_date(date: &str) -> i64 {
-        chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d")
+        parse_iso_date(date)
             .unwrap()
-            .and_hms_opt(0, 0, 0)
+            .with_hms(0, 0, 0)
+            .ok()
             .unwrap()
-            .and_utc()
-            .timestamp()
+            .assume_utc()
+            .unix_timestamp()
     }
 
     #[test]

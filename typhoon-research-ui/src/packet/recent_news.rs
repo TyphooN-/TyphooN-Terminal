@@ -39,8 +39,9 @@ pub fn write_symbol_recent_news_section_with_impact(
         bodies_present
     );
     for (idx, a) in articles.iter().enumerate() {
-        let dt = chrono::DateTime::<chrono::Utc>::from_timestamp(a.published_at, 0)
-            .map(|d| d.format("%Y-%m-%d").to_string())
+        let dt = ::time::OffsetDateTime::from_unix_timestamp(a.published_at)
+            .ok()
+            .map(|d| d.date().to_string())
             .unwrap_or_else(|| "—".into());
         let sent = if a.sentiment.is_empty() {
             "—".to_string()

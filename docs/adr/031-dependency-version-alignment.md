@@ -1132,3 +1132,85 @@ remaining documentation/provenance closeout obligations are now fulfilled.
 This is source acceptance plus parent-executed proof, not independently executed
 runtime or live-desktop acceptance. This section records local verification;
 commit and publication state are tracked separately in Git history.
+
+## 2026-11-23 workspace dependency refresh
+
+The [2026-11-23 inventory](../dependency-inventory-2026-11-23.csv) records all
+509 upstream names checked against the crates.io sparse index. Of these, 504
+are resolved (including the local eframe patch), four are declared only in
+the excluded vendor manifest, and Chrono was deliberately removed. The inventory
+covers the root, all six members and `vendor/eframe/Cargo.toml` (162 declaration
+rows before projecting out first-party dependencies). It includes normal,
+optional, dev, build and target scopes. It does not count the six TyphooN
+crates as upstream or treat vendored eframe as a first-party crate. Cargo's
+locked, unfiltered all-feature metadata matched every package ID in the
+full lockfile; that is a resolver observation, not a build of every feature
+on every target.
+
+59 upstream names changed selected versions, in addition to removing Chrono.
+Advance `rusqlite` from 0.41.1
+to 0.43.0 and `libsqlite3-sys` from 0.39.1 to 0.40.0; the bundled SQLite
+3.54.1 amalgamation is byte-identical, and the workspace retains `bundled`
+and `cache`. Advance `rfd` from 0.17.2 to 0.18.0 with defaults still off and
+only the existing XDG portal feature enabled. The new version requires
+Rust 1.92, below the toolchain used for this workspace check (1.98.1). No
+GTK backend is enabled. Preserve the eframe 0.37.0 watchdog patch, clipboard
+and renderer feature selection; 0.37.0 remains the latest stable release.
+The patch-level wgpu and naga updates move together to 30.0.2. The set also
+updates the URL/cookie, D-Bus/keyring, TLS and compression stacks without
+changing their manifest feature selections. See [ADR-088](088-dependency-audit-and-rustsec-advisory-closure.md)
+for the strict RustSec gate and advisory closure.
+
+### Time handling
+
+Use the already resolved `time 0.3.55` in the engine, broker runtime, chart,
+research UI and native app. Use native `time` types for arithmetic and
+shared boundary helpers for RFC 3339 text, civil dates and signed Unix units.
+Keep existing `+00:00` versus `Z` forms, 0/3/6/9 fractional digits, persisted
+ISO calendar-date strings, UTC time units and exchange-session rules.
+`time` represents an RFC 3339 leap second as the preceding nanosecond;
+ordinary market data timestamps retain their values and formats. The
+workspace duplicate/advisory policy rejects any future Chrono dependency.
+
+### Deduplication
+
+| Whole-lockfile metric, including target support | Before | After |
+|---|---:|---:|
+| Packages | 550 | 549 |
+| Unique names | 511 | 510 |
+| True duplicate families | 36 | 36 |
+| Extra versions | 39 | 39 |
+| Source splits | 0 | 0 |
+
+- `rfd 0.18.0` shares `pollster 1.0.3` with eframe and the native app, so
+  `pollster 0.4.0` and its duplicate-policy exception are gone.
+- The same update adds `objc2-uniform-type-identifiers 0.3.2` on macOS.
+  The all-feature graph still carries `0.2.2` from `objc2-ui-kit 0.2.2`'s
+  `^0.2.2` edge; `cargo update --precise 0.3.2` refuses that replacement.
+  The latter edge is absent from the default workspace build tree even
+  across targets. The default-feature tree across all targets drops from 34
+  to 33 split families (36 to 35 extra versions). The full lockfile still has
+  36 split families; no new cargo-deny exception is needed or added.
+- Keep `windows-sys 0.52.0/0.61.2`. A blanket update wants to add 0.59.0
+  for `rustix 0.38.44`'s `>=0.52, <=0.59` range, which already admits
+  0.52.0. Other active owners, including `winit 0.30.13`, require the 0.52
+  generation. Precise updates preserve the two-line resolution.
+- The inventory records exact resolved owner versions, requirements,
+  target/kind and optional/rename annotations for 111 older package
+  versions across 105 families. A precise offline dry run for each of the
+  111 rejected the absolute latest release on a resolver requirement;
+  no lockfile bytes changed. For all 42 pairs of retained duplicate lines,
+  no non-yanked stable release satisfies both sets of active parent
+  requirements. `crypto-common 0.1.7` also pins `generic-array =0.14.7`,
+  blocking the newer 0.14.9 patch. Do not degrade current owners, remove
+  platform support or carry another fork to improve the count.
+
+### Verification boundary
+
+Verify refreshes with locked workspace builds and tests, the supported Windows
+cross-check, strict RustSec audit, and Cargo's full graph and duplicate gates.
+The time boundary is covered by wire-format, malformed-input, signed Unix
+precision, civil-date serialization, and chart-label regressions in addition
+to the market-session and cache suites. Use disposable profiles for tests:
+live brokers, credentials and the user's stored state are not verification
+fixtures. Record exact executions and limits in the refresh commit.

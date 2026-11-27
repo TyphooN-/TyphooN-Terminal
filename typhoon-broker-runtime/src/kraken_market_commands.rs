@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use typhoon_engine::core::datetime::{TimestampExt, from_unix_millis};
 
 use typhoon_engine::broker::protocol::{BrokerCmd, BrokerMsg};
 use typhoon_engine::core::cache::SqliteCache;
@@ -87,10 +88,7 @@ pub async fn handle_kraken_market_command(
                                     let json_bars: Vec<_> = bars_for_cache
                                         .iter()
                                         .filter_map(|bar| {
-                                            let ts = chrono::DateTime::from_timestamp_millis(
-                                                bar.time_ms,
-                                            )?
-                                            .to_rfc3339();
+                                            let ts = from_unix_millis(bar.time_ms)?.to_rfc3339();
                                             Some(serde_json::json!({
                                                 "timestamp": ts,
                                                 "open": bar.open,

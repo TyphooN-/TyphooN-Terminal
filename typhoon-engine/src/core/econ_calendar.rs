@@ -145,8 +145,12 @@ pub fn parse_xml(xml: &str) -> Result<Vec<EconEvent>, String> {
 /// Parse "MM-DD-YYYY" "h:mmam|pm" into a UTC-ish sortable key.
 /// Returns None for "All Day" / "Tentative" entries.
 pub fn event_sort_key(e: &EconEvent) -> Option<i64> {
-    use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
-    let d = NaiveDate::parse_from_str(&e.date, "%m-%d-%Y").ok()?;
+    use ::time::{Date, PlainDateTime, Time};
+    let d = Date::parse(
+        &e.date,
+        ::time::macros::format_description!("[month padding:none]-[day padding:none]-[year]"),
+    )
+    .ok()?;
     // FF time format: "8:30am" or "All Day" or "Tentative"
     let t_raw = e.time.trim();
     if t_raw.eq_ignore_ascii_case("all day")
@@ -154,15 +158,28 @@ pub fn event_sort_key(e: &EconEvent) -> Option<i64> {
         || t_raw.is_empty()
     {
         return Some(
-            NaiveDateTime::new(d, NaiveTime::from_hms_opt(0, 0, 0)?)
-                .and_utc()
-                .timestamp(),
+            PlainDateTime::new(d, Time::from_hms(0, 0, 0).ok()?)
+                .assume_utc()
+                .unix_timestamp(),
         );
     }
-    let t = NaiveTime::parse_from_str(t_raw, "%l:%M%P")
+    let t = Time::parse(
+        t_raw,
+        ::time::macros::format_description!(
+            "[hour repr:12 padding:none]:[minute][period case:lower case_sensitive:false]"
+        ),
+    )
+    .ok()
+    .or_else(|| {
+        Time::parse(
+            t_raw,
+            ::time::macros::format_description!(
+                "[hour repr:12 padding:none]:[minute][period case:upper case_sensitive:false]"
+            ),
+        )
         .ok()
-        .or_else(|| NaiveTime::parse_from_str(t_raw, "%-l:%M%p").ok())?;
-    Some(NaiveDateTime::new(d, t).and_utc().timestamp())
+    })?;
+    Some(PlainDateTime::new(d, t).assume_utc().unix_timestamp())
 }
 
 #[cfg(test)]

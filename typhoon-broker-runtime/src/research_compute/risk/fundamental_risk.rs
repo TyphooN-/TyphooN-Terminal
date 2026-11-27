@@ -16,7 +16,7 @@ pub(super) fn handle_fundamental_risk_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let mut statements = research::FinancialStatements::default();
                 if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                     if let Ok(conn) = cache.connection() {
@@ -40,7 +40,7 @@ pub(super) fn handle_fundamental_risk_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let mut statements = research::FinancialStatements::default();
                 if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                     if let Ok(conn) = cache.connection() {
@@ -61,7 +61,7 @@ pub(super) fn handle_fundamental_risk_compute(
             use typhoon_engine::core::research;
             let msg_tx = broker_msg_tx_clone.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars: Vec<research::HistoricalPriceRow> =
                     serde_json::from_str(&bars_json).unwrap_or_default();
                 let iv = current_atm_iv_pct.unwrap_or(0.0);
@@ -78,7 +78,7 @@ pub(super) fn handle_fundamental_risk_compute(
             let msg_tx = broker_msg_tx_clone.clone();
             let shared_cache_broker = shared_cache_broker.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let mut statements = research::FinancialStatements::default();
                 if let Some(cache) = shared_cache_broker.read().ok().and_then(|g| g.clone()) {
                     if let Ok(conn) = cache.connection() {
@@ -108,7 +108,7 @@ pub(super) fn handle_fundamental_risk_compute(
             use typhoon_engine::core::research;
             let msg_tx = broker_msg_tx_clone.clone();
             tokio::spawn(async move {
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let bars: Vec<research::HistoricalPriceRow> =
                     serde_json::from_str(&bars_json).unwrap_or_default();
                 let snap = research::compute_short_interest_snapshot(

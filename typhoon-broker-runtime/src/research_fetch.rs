@@ -85,12 +85,12 @@ pub fn handle_research_fetch_command(
                     .timeout(std::time::Duration::from_secs(15))
                     .build()
                     .unwrap_or_default();
-                let today = chrono::Utc::now();
-                let from = (today - chrono::Duration::days(days_back.max(0)))
-                    .format("%Y-%m-%d")
+                let today = ::time::OffsetDateTime::now_utc();
+                let from = (today - ::time::SignedDuration::days(days_back.max(0)))
+                    .date()
                     .to_string();
-                let to = (today + chrono::Duration::days(days_ahead.max(0)))
-                    .format("%Y-%m-%d")
+                let to = (today + ::time::SignedDuration::days(days_ahead.max(0)))
+                    .date()
                     .to_string();
                 match research::fetch_finnhub_ipo_calendar(&client, &finnhub_key, &from, &to).await
                 {
@@ -770,7 +770,7 @@ pub fn handle_research_fetch_command(
                     let st = bs_row["shortTermDebt"].as_f64().unwrap_or(0.0);
                     lt + st
                 });
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let snap = research::compute_wacc_snapshot(
                     &symbol,
                     &today,
@@ -836,7 +836,7 @@ pub fn handle_research_fetch_command(
                         return;
                     }
                 };
-                let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                let today = ::time::OffsetDateTime::now_utc().date().to_string();
                 let snap =
                     research::compute_beta_snapshot(&symbol, "SPY", &today, &sym_bars, &mkt_bars);
                 let _ = msg_tx.send(BrokerMsg::BetaSnapshotMsg(symbol, snap));

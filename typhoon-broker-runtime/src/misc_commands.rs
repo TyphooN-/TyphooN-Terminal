@@ -1,5 +1,6 @@
 use typhoon_engine::broker::alpaca::AlpacaBroker;
 use typhoon_engine::broker::protocol::{BrokerCmd, BrokerMsg};
+use typhoon_engine::core::datetime::parse_rfc3339;
 
 pub async fn handle_misc_command(
     cmd: BrokerCmd,
@@ -47,16 +48,16 @@ pub async fn handle_misc_command(
                         let next_open = v["next_open"].as_str().unwrap_or("—");
                         let next_close = v["next_close"].as_str().unwrap_or("—");
 
-                        let next_open_utc = chrono::DateTime::parse_from_rfc3339(next_open)
+                        let next_open_utc = parse_rfc3339(next_open)
                             .ok()
-                            .map(|dt| dt.with_timezone(&chrono::Utc));
-                        let next_close_utc = chrono::DateTime::parse_from_rfc3339(next_close)
+                            .map(|dt| dt.to_offset(::time::UtcOffset::UTC));
+                        let next_close_utc = parse_rfc3339(next_close)
                             .ok()
-                            .map(|dt| dt.with_timezone(&chrono::Utc));
+                            .map(|dt| dt.to_offset(::time::UtcOffset::UTC));
 
                         let msg =
                             typhoon_engine::core::market_session::us_equities_session_status_at(
-                                chrono::Utc::now(),
+                                ::time::OffsetDateTime::now_utc(),
                                 is_open,
                                 next_open_utc,
                                 next_close_utc,

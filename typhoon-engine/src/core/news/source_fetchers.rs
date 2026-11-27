@@ -4,6 +4,7 @@ use super::{
     GDELT_LAST_REQUEST_TIME, GDELT_MIN_INTERVAL_SECS, NewsArticle, gdelt_cooldown_remaining_secs,
     now_secs, trip_gdelt_cooldown,
 };
+use crate::core::datetime::{date_from_ymd, parse_rfc3339};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tokio::time::sleep;
@@ -104,12 +105,12 @@ pub(super) fn parse_gdelt_ts(s: &str) -> i64 {
     let y: i32 = s[0..4].parse().unwrap_or(0);
     let mo: u32 = s[4..6].parse().unwrap_or(0);
     let d: u32 = s[6..8].parse().unwrap_or(0);
-    let h: u32 = s[9..11].parse().unwrap_or(0);
-    let mi: u32 = s[11..13].parse().unwrap_or(0);
-    let sc: u32 = s[13..15].parse().unwrap_or(0);
-    chrono::NaiveDate::from_ymd_opt(y, mo, d)
-        .and_then(|dt| dt.and_hms_opt(h, mi, sc))
-        .map(|ndt| ndt.and_utc().timestamp())
+    let h: u8 = s[9..11].parse().unwrap_or(0);
+    let mi: u8 = s[11..13].parse().unwrap_or(0);
+    let sc: u8 = s[13..15].parse().unwrap_or(0);
+    date_from_ymd(y, mo, d)
+        .and_then(|dt| dt.with_hms(h, mi, sc).ok())
+        .map(|ndt| ndt.assume_utc().unix_timestamp())
         .unwrap_or(0)
 }
 
@@ -354,12 +355,12 @@ pub(super) fn parse_av_ts(s: &str) -> i64 {
     let y: i32 = s[0..4].parse().unwrap_or(0);
     let mo: u32 = s[4..6].parse().unwrap_or(0);
     let d: u32 = s[6..8].parse().unwrap_or(0);
-    let h: u32 = s[9..11].parse().unwrap_or(0);
-    let mi: u32 = s[11..13].parse().unwrap_or(0);
-    let sc: u32 = s[13..15].parse().unwrap_or(0);
-    chrono::NaiveDate::from_ymd_opt(y, mo, d)
-        .and_then(|dt| dt.and_hms_opt(h, mi, sc))
-        .map(|ndt| ndt.and_utc().timestamp())
+    let h: u8 = s[9..11].parse().unwrap_or(0);
+    let mi: u8 = s[11..13].parse().unwrap_or(0);
+    let sc: u8 = s[13..15].parse().unwrap_or(0);
+    date_from_ymd(y, mo, d)
+        .and_then(|dt| dt.with_hms(h, mi, sc).ok())
+        .map(|ndt| ndt.assume_utc().unix_timestamp())
         .unwrap_or(0)
 }
 
@@ -419,15 +420,15 @@ pub fn parse_iso_ts(s: &str) -> i64 {
         return 0;
     }
     // Handle "2026-04-13T14:20:30Z" or "2026-04-13 14:20:30" or "2026-04-13T14:20:30.000000Z"
-    chrono::DateTime::parse_from_rfc3339(s)
-        .map(|d| d.timestamp())
+    parse_rfc3339(s)
+        .map(|d| d.unix_timestamp())
         .or_else(|_| {
-            chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S")
-                .map(|ndt| ndt.and_utc().timestamp())
+            ::time::PlainDateTime::parse(s, ::time::macros::format_description!("[year]-[month padding:none]-[day padding:none] [hour]:[minute]:[second]"))
+                .map(|ndt| ndt.assume_utc().unix_timestamp())
         })
         .or_else(|_| {
-            chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S%.f")
-                .map(|ndt| ndt.and_utc().timestamp())
+            ::time::PlainDateTime::parse(s, ::time::macros::format_description!("[year]-[month padding:none]-[day padding:none]T[hour]:[minute]:[second][optional [.[subsecond]]]"))
+                .map(|ndt| ndt.assume_utc().unix_timestamp())
         })
         .unwrap_or(0)
 }
@@ -506,9 +507,12 @@ pub(super) fn parse_rss_items(body: &str, symbol: &str, source: &str) -> Vec<New
         if link.is_empty() {
             continue;
         }
-        let published_at = chrono::DateTime::parse_from_rfc2822(pub_date.trim())
-            .map(|d| d.timestamp())
-            .unwrap_or(0);
+        let published_at = ::time::OffsetDateTime::parse(
+            pub_date.trim(),
+            &::time::format_description::well_known::Rfc2822,
+        )
+        .map(|d| d.unix_timestamp())
+        .unwrap_or(0);
         // Strip inline HTML tags from description.
         let clean_desc = strip_html(&desc);
         let art = NewsArticle {
@@ -547,8 +551,8 @@ pub(super) fn parse_atom_items(body: &str, symbol: &str, source: &str) -> Vec<Ne
         if link.is_empty() {
             continue;
         }
-        let published_at = chrono::DateTime::parse_from_rfc3339(updated.trim())
-            .map(|d| d.timestamp())
+        let published_at = parse_rfc3339(updated.trim())
+            .map(|d| d.unix_timestamp())
             .unwrap_or(0);
         let art = NewsArticle {
             symbol: symbol.to_uppercase(),

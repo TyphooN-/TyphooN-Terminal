@@ -63,6 +63,7 @@ pub use self::ws_v2_trade::{
     build_trades_subscribe_frames, build_trades_unsubscribe_frame, parse_trade_message,
     run_trades_streamer,
 };
+use crate::core::datetime::TimestampExt;
 
 use self::equities::{
     IAPI_RATE_LIMITED_ERR_PREFIX as IAPI_RL_PREFIX, arm_iapi_backoff, parse_json_i64,
@@ -1558,7 +1559,7 @@ impl KrakenBroker {
             "source": prov.source_wire(),
             "transport": prov.transport_wire(),
             "symbol": crate::core::kraken::normalize_pair_symbol(symbol),
-            "timestamp": chrono::Utc::now().to_rfc3339(),
+            "timestamp": ::time::OffsetDateTime::now_utc().to_rfc3339(),
             "bids": parse_side("bids"),
             "asks": parse_side("asks"),
         }))

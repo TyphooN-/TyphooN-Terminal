@@ -1,3 +1,21 @@
+use typhoon_engine::core::datetime::{TimestampExt, parse_rfc3339};
+
+#[test]
+fn time_axis_keeps_calendar_text_in_the_reused_buffer() {
+    let instant = parse_rfc3339("2026-06-08T04:05:00Z").unwrap().unix_millis();
+    let mut scratch = String::with_capacity(40);
+    let original_capacity = scratch.capacity();
+    for (timeframe, expected) in [
+        (super::Timeframe::MN1, "Jun 2026"),
+        (super::Timeframe::D1, "08 Jun'26"),
+        (super::Timeframe::H1, "08 Jun'26 04:05"),
+    ] {
+        super::format_ts_buf(instant, timeframe, &mut scratch);
+        assert_eq!(scratch, expected);
+        assert_eq!(scratch.capacity(), original_capacity);
+    }
+}
+
 #[test]
 fn live_depth_summary_combines_sides_without_materializing_a_book() {
     let bids = vec![(99.0, 2.0), (98.0, 4.0)];
@@ -263,9 +281,7 @@ fn candle_countdown_hides_for_stale_or_closed_session_bar_data() {
 
 #[test]
 fn candle_countdown_hides_for_closed_equity_weekend_but_not_crypto() {
-    let saturday_et = chrono::DateTime::parse_from_rfc3339("2026-06-13T12:00:00Z")
-        .unwrap()
-        .timestamp_millis();
+    let saturday_et = parse_rfc3339("2026-06-13T12:00:00Z").unwrap().unix_millis();
 
     assert!(!super::chart_candle_countdown_allowed_at(
         "kraken-equities",
@@ -286,18 +302,10 @@ fn candle_countdown_hides_for_closed_equity_weekend_but_not_crypto() {
 
 #[test]
 fn candle_countdown_respects_friday_and_sunday_equity_weekend_boundary() {
-    let friday_before_xstock_close = chrono::DateTime::parse_from_rfc3339("2026-06-12T23:59:00Z")
-        .unwrap()
-        .timestamp_millis();
-    let friday_after_xstock_close = chrono::DateTime::parse_from_rfc3339("2026-06-13T00:01:00Z")
-        .unwrap()
-        .timestamp_millis();
-    let sunday_before_xstock_open = chrono::DateTime::parse_from_rfc3339("2026-06-14T23:59:00Z")
-        .unwrap()
-        .timestamp_millis();
-    let sunday_after_xstock_open = chrono::DateTime::parse_from_rfc3339("2026-06-15T00:01:00Z")
-        .unwrap()
-        .timestamp_millis();
+    let friday_before_xstock_close = parse_rfc3339("2026-06-12T23:59:00Z").unwrap().unix_millis();
+    let friday_after_xstock_close = parse_rfc3339("2026-06-13T00:01:00Z").unwrap().unix_millis();
+    let sunday_before_xstock_open = parse_rfc3339("2026-06-14T23:59:00Z").unwrap().unix_millis();
+    let sunday_after_xstock_open = parse_rfc3339("2026-06-15T00:01:00Z").unwrap().unix_millis();
 
     assert!(super::chart_candle_countdown_allowed_at(
         "kraken-equities",
@@ -331,9 +339,7 @@ fn candle_countdown_formats_like_chart_axis_timer() {
 
 #[test]
 fn time_axis_labels_include_dates_and_years_across_timeframes() {
-    let ts = chrono::DateTime::parse_from_rfc3339("2026-06-11T14:35:00Z")
-        .unwrap()
-        .timestamp_millis();
+    let ts = parse_rfc3339("2026-06-11T14:35:00Z").unwrap().unix_millis();
 
     assert_eq!(
         super::format_ts(ts, super::Timeframe::M5),

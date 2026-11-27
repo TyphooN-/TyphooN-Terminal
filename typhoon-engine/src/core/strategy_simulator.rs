@@ -113,6 +113,7 @@
 //! submission that ran off the end of the stream, a request naming an order
 //! that no longer exists. None of these is a silent drop.
 
+use crate::core::datetime::{TimestampExt, parse_rfc3339};
 use crate::core::strategy_calendar::{SessionStatus, TradingCalendar};
 use crate::core::strategy_corporate::{CorporateAction, CorporateActionKind, FractionalUnitPolicy};
 use crate::core::strategy_financing::{AccrualBreakdown, FinancingCharge, FinancingPolicy, accrue};
@@ -2599,9 +2600,9 @@ fn verified_streams_and_paths(
             .bars
             .iter()
             .map(|bar| {
-                let open_time_ns = chrono::DateTime::parse_from_rfc3339(&bar.timestamp)
+                let open_time_ns = parse_rfc3339(&bar.timestamp)
                     .ok()
-                    .and_then(|stamp| stamp.timestamp_nanos_opt())
+                    .and_then(|stamp| stamp.unix_nanos_i64())
                     .ok_or_else(|| VerifiedSimulationError::InvalidSubBarDatasetTimestamp {
                         parent_input_id: dataset.parent_input_id().to_string(),
                         timestamp: bar.timestamp.clone(),
@@ -2688,9 +2689,9 @@ pub(crate) fn verified_symbol_streams(
                 .bars
                 .iter()
                 .map(|bar| {
-                    let open_time_ns = chrono::DateTime::parse_from_rfc3339(&bar.timestamp)
+                    let open_time_ns = parse_rfc3339(&bar.timestamp)
                         .ok()
-                        .and_then(|stamp| stamp.timestamp_nanos_opt())
+                        .and_then(|stamp| stamp.unix_nanos_i64())
                         .ok_or_else(|| VerifiedSimulationError::InvalidDatasetTimestamp {
                             input_id: input_id.to_string(),
                             timestamp: bar.timestamp.clone(),

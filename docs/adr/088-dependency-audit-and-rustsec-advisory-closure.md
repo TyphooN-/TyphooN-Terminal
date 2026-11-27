@@ -462,3 +462,20 @@ advisories` also passes. Package and duplicate metrics stay at 537 packages,
 500 names, 34 duplicate families, and 37 extra versions; ADR-031 records the
 owner trace, executable duplicate negative control, and the four grouped
 upstream holds. No security fix was deferred and no feature surface was widened.
+
+## 2026-11-23 advisory re-audit
+
+The strict RustSec scan of the baseline lockfile found two vulnerability
+advisories: [RUSTSEC-2026-0594](https://rustsec.org/advisories/RUSTSEC-2026-0594.html)
+in `cookie 0.18.2`, and [RUSTSEC-2026-0592](https://rustsec.org/advisories/RUSTSEC-2026-0592.html)
+in `url 2.5.8`. The refreshed lockfile selects `cookie 0.18.3` and `url 2.5.9`,
+respectively. See [ADR-031](031-dependency-version-alignment.md) for the
+complete dependency inventory and duplicate-policy evidence.
+
+[RUSTSEC-2026-0543](https://rustsec.org/advisories/RUSTSEC-2026-0543.html)
+reported Chrono as unmaintained with no patched release. All five former
+workspace owners use `time` instead, and the locked all-feature graph has
+no direct, transitive or target-specific Chrono package. `deny.toml` bars
+its return. The RustSec ignore list stays empty: the advisory is closed by
+removal rather than acceptance. Run `cargo-audit audit --deny warnings` and
+`cargo-deny --locked check advisories` against the delivered lockfile.

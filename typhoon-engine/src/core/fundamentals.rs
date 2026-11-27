@@ -10,6 +10,7 @@
 //! All data is stored in SQLite for offline access and cached between scrapes.
 //! The scraper respects SEC rate limits (5 req/sec) and Yahoo rate limits.
 
+use crate::core::datetime::{TimestampExt, parse_iso_date};
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -482,7 +483,7 @@ fn yahoo_json_fmt(val: &serde_json::Value, path: &str) -> Option<String> {
 
 /// Parse Yahoo Finance JSON into Fundamentals struct.
 pub fn parse_yahoo_data(ticker: &str, yahoo: &serde_json::Value) -> Fundamentals {
-    let now = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+    let now = ::time::OffsetDateTime::now_utc().to_rfc3339_seconds_z();
     let mut f = Fundamentals {
         symbol: ticker.to_uppercase(),
         last_updated: now,
@@ -635,10 +636,10 @@ pub fn parse_yahoo_data(ticker: &str, yahoo: &serde_json::Value) -> Fundamentals
         // Earnings dates
         if let Some(earnings) = cal.pointer("/earnings/earningsDate") {
             if let Some(arr) = earnings.as_array() {
-                let today = chrono::Utc::now().date_naive();
+                let today = ::time::OffsetDateTime::now_utc().date();
                 for entry in arr {
                     if let Some(fmt) = entry.get("fmt").and_then(|v| v.as_str()) {
-                        if let Ok(d) = chrono::NaiveDate::parse_from_str(fmt, "%Y-%m-%d") {
+                        if let Ok(d) = parse_iso_date(fmt) {
                             if d > today {
                                 f.next_earnings_date = Some(fmt.to_string());
                                 break;
@@ -818,7 +819,7 @@ pub fn upsert_fundamentals(conn: &Connection, f: &Fundamentals) -> Result<(), St
             f.pe_ratio, f.forward_pe, f.peg_ratio, f.price_to_book, f.price_to_sales,
             f.ev_to_ebitda, f.profit_margin, f.operating_margin, f.roe, f.roa,
             f.beta, f.short_ratio, f.short_percent_of_float, f.last_updated,
-            chrono::Utc::now().timestamp(),
+            ::time::OffsetDateTime::now_utc().unix_timestamp(),
         ],
     ).map_err(|e| format!("Upsert fundamentals failed: {e}"))?;
 
@@ -832,7 +833,7 @@ pub fn upsert_fundamentals(conn: &Connection, f: &Fundamentals) -> Result<(), St
         let as_of = if f.last_updated.len() >= 10 {
             f.last_updated[..10].to_string()
         } else {
-            chrono::Utc::now().format("%Y-%m-%d").to_string()
+            ::time::OffsetDateTime::now_utc().date().to_string()
         };
         let _ = crate::core::research::append_short_interest_history_point(
             conn,
@@ -871,7 +872,7 @@ pub fn upsert_quarterly(conn: &Connection, quarters: &[QuarterlyFinancial]) -> R
                 q.operating_income,
                 q.ebitda,
                 q.eps,
-                chrono::Utc::now().timestamp(),
+                ::time::OffsetDateTime::now_utc().unix_timestamp(),
             ],
         )
         .map_err(|e| format!("Upsert quarterly failed: {e}"))?;
@@ -893,7 +894,7 @@ pub fn upsert_holders(conn: &Connection, holders: &[InstitutionalHolder]) -> Res
             "INSERT INTO institutional_holders (symbol, holder_name, shares, pct_held, value, date_reported, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![h.symbol, h.holder_name, h.shares, h.pct_held, h.value, h.date_reported,
-                    chrono::Utc::now().timestamp()],
+                    ::time::OffsetDateTime::now_utc().unix_timestamp()],
         ).map_err(|e| format!("Insert holder failed: {e}"))?;
     }
     Ok(())
@@ -1033,7 +1034,7 @@ pub fn get_upcoming_earnings(
     conn: &Connection,
     limit: usize,
 ) -> Result<Vec<(String, String, String)>, String> {
-    let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+    let today = ::time::OffsetDateTime::now_utc().date().to_string();
     // prepare_cached: called every BG cycle.
     let mut stmt = conn
         .prepare_cached(
@@ -1062,7 +1063,7 @@ pub fn get_upcoming_dividends(
     conn: &Connection,
     limit: usize,
 ) -> Result<Vec<(String, String, String, Option<f64>)>, String> {
-    let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+    let today = ::time::OffsetDateTime::now_utc().date().to_string();
     // prepare_cached: called every BG cycle.
     let mut stmt = conn
         .prepare_cached(
@@ -1216,8 +1217,9 @@ pub async fn scrape_batch(
     create_fundamentals_tables(conn)?;
 
     let cutoff = if skip_if_recent_hours > 0 {
-        let cutoff_time = chrono::Utc::now() - chrono::Duration::hours(skip_if_recent_hours as i64);
-        Some(cutoff_time.format("%Y-%m-%dT%H:%M:%SZ").to_string())
+        let cutoff_time = ::time::OffsetDateTime::now_utc()
+            - ::time::SignedDuration::hours(skip_if_recent_hours as i64);
+        Some(cutoff_time.to_rfc3339_seconds_z())
     } else {
         None
     };

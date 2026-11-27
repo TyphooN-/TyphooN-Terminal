@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::datetime::parse_iso_date;
 use crate::core::strategy_calendar::{ExchangeTimeZone, TradingCalendarSpec};
 use crate::core::strategy_dataset::AdjustmentPolicy;
 use crate::core::strategy_reference_data::{
@@ -39,8 +40,8 @@ impl Drop for Scratch {
     }
 }
 
-fn date(value: &str) -> chrono::NaiveDate {
-    chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d").expect("valid date")
+fn date(value: &str) -> ::time::Date {
+    parse_iso_date(value).expect("valid date")
 }
 
 fn batch(

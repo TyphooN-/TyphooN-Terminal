@@ -1,4 +1,5 @@
 use super::*;
+use typhoon_engine::core::datetime::{TimestampExt, from_unix_millis, parse_iso_date};
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ChartSplit {
@@ -142,8 +143,8 @@ fn chart_split_from_stock_split(
     if s.numerator <= 0.0 || s.denominator <= 0.0 {
         return None;
     }
-    let date = chrono::NaiveDate::parse_from_str(&s.date, "%Y-%m-%d").ok()?;
-    let ex_ts_ms = date.and_hms_opt(0, 0, 0)?.and_utc().timestamp_millis();
+    let date = parse_iso_date(&s.date).ok()?;
+    let ex_ts_ms = date.with_hms(0, 0, 0).ok()?.assume_utc().unix_millis();
     Some(ChartSplit {
         ex_ts_ms,
         pre_split_factor: s.denominator / s.numerator,
@@ -183,9 +184,9 @@ pub(crate) fn chart_curated_known_splits(symbol: &str) -> Vec<ChartSplit> {
         .iter()
         .filter(|(sym, _, _)| su == *sym)
         .filter_map(|(_, date, factor)| {
-            let d = chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok()?;
+            let d = parse_iso_date(date).ok()?;
             Some(ChartSplit {
-                ex_ts_ms: d.and_hms_opt(0, 0, 0)?.and_utc().timestamp_millis(),
+                ex_ts_ms: d.with_hms(0, 0, 0).ok()?.assume_utc().unix_millis(),
                 pre_split_factor: *factor,
             })
         })
@@ -1039,7 +1040,7 @@ fn chart_merged_bars_to_cache_json(bars: &[Bar]) -> Option<String> {
     let json: Vec<serde_json::Value> = bars
         .iter()
         .filter_map(|bar| {
-            let timestamp = chrono::DateTime::from_timestamp_millis(bar.ts_ms)?.to_rfc3339();
+            let timestamp = from_unix_millis(bar.ts_ms)?.to_rfc3339();
             Some(serde_json::json!({
                 "timestamp": timestamp,
                 "open": bar.open,
@@ -1219,7 +1220,7 @@ fn chart_merged_base_bars(cache: &SqliteCache, symbol: &str, base_tf: &'static s
         symbol.to_string(),
         base_tf,
     );
-    let now_ms = chrono::Utc::now().timestamp_millis();
+    let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
     if let Ok(guard) = merged_base_memo().read() {
         if let Some(entry) = guard.get(&key) {
             if now_ms.saturating_sub(entry.written_ms) < MERGED_BASE_MEMO_TTL_MS {
@@ -1327,7 +1328,7 @@ fn chart_build_merged_equity_bars_from_cache(
         // skip the (large) lower-TF blob read entirely for current series so the
         // common case stays cheap on the build/render path.
         const STALE_AFTER_MS: i64 = 2 * 86_400_000; // 2 days
-        let now_ms = chrono::Utc::now().timestamp_millis();
+        let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
         for &source in sources {
             let h1_tail = loaded
                 .iter()

@@ -1,4 +1,5 @@
 use super::*;
+use typhoon_engine::core::datetime::{TimestampExt, parse_iso_date, parse_rfc3339};
 
 const EMPTY_CHART_RELOAD_RETRY_AFTER: std::time::Duration = std::time::Duration::from_secs(30);
 
@@ -673,7 +674,7 @@ impl TyphooNApp {
         // landed (cheap restore, budget-capped), and spawn workers for upcoming
         // not-yet-loading charts up to the concurrency cap.
         let mut gpu = self.gpu_indicators.take();
-        let now_ms = chrono::Utc::now().timestamp_millis();
+        let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
         // Tighter caps during heavy sync (trading-critical bar sync + WS take
         // precedence; observed 2.6s stall on startup heavy_sync + news).
         let (finalize_cap, scan_window, finalize_budget) = if self.heavy_sync_in_progress {
@@ -841,7 +842,7 @@ impl TyphooNApp {
             temp.load(&cache, &mut std::collections::VecDeque::new(), None, &dsm);
             let had_bars = !temp.bars.is_empty();
             if had_bars {
-                let now_ms = chrono::Utc::now().timestamp_millis();
+                let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
                 let close = temp.bars.last().map(|b| b.close);
                 let sma = temp.sma200.last().and_then(|v| *v);
                 let kama = temp.kama.last().and_then(|v| *v);
@@ -1425,7 +1426,7 @@ impl TyphooNApp {
         &self,
         symbol_key: &str,
     ) -> Vec<(&'static str, MtfCellValues)> {
-        let now_ms = chrono::Utc::now().timestamp_millis();
+        let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
         // One pass over the charts: collect this symbol's live open-tab values by
         // timeframe (avoids re-scanning per timeframe).
         let mut live: std::collections::HashMap<Timeframe, MtfCellValues> =
@@ -1486,7 +1487,7 @@ impl TyphooNApp {
         };
         self.mtf_grid_status_open_sig = self.mtf_open_chart_signature();
         self.mtf_grid_status_at = Some(std::time::Instant::now());
-        let now_ms = chrono::Utc::now().timestamp_millis();
+        let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
         let active_key = self
             .charts
             .get(self.active_tab)
@@ -1562,7 +1563,7 @@ impl TyphooNApp {
                 if temp.bars.is_empty() {
                     continue;
                 }
-                let now_ms = chrono::Utc::now().timestamp_millis();
+                let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
                 let key = mtf_grid_symbol_key(&symbol);
                 let close = temp.bars.last().map(|b| b.close);
                 let sma = temp.sma200.last().and_then(|v| *v);
@@ -1803,18 +1804,18 @@ impl TyphooNApp {
                 // Alpaca `transaction_time` is RFC3339 with either a `Z` or a
                 // numeric offset (e.g. `-04:00`); the old fixed `…Z` pattern
                 // silently dropped offset-form fills → ts=0 → no chart arrow.
-                let ts = chrono::DateTime::parse_from_rfc3339(time)
-                    .map(|dt| dt.timestamp_millis())
+                let ts = parse_rfc3339(time)
+                    .map(|dt| dt.unix_millis())
                     .or_else(|_| {
-                        chrono::NaiveDateTime::parse_from_str(time, "%Y-%m-%dT%H:%M:%S%.fZ")
+                        ::time::PlainDateTime::parse(time, ::time::macros::format_description!("[year]-[month padding:none]-[day padding:none]T[hour]:[minute]:[second][optional [.[subsecond]]]Z"))
                             .or_else(|_| {
-                                chrono::NaiveDateTime::parse_from_str(time, "%Y-%m-%d %H:%M:%S")
+                                ::time::PlainDateTime::parse(time, ::time::macros::format_description!("[year]-[month padding:none]-[day padding:none] [hour]:[minute]:[second]"))
                             })
                             .or_else(|_| {
-                                chrono::NaiveDate::parse_from_str(time, "%Y-%m-%d")
-                                    .map(|d| d.and_hms_opt(0, 0, 0).unwrap_or_default())
+                                parse_iso_date(time)
+                                    .map(::time::Date::midnight)
                             })
-                            .map(|dt| dt.and_utc().timestamp_millis())
+                            .map(|dt| dt.assume_utc().unix_millis())
                     })
                     .unwrap_or(0);
                 if let Some(bar_idx) = find_bar(ts) {
@@ -1875,14 +1876,10 @@ impl TyphooNApp {
         if let Some(trades) = self.bg.insider_trades.get(&bare_upper) {
             for trade in trades {
                 // Parse "YYYY-MM-DD" to timestamp
-                let ts = chrono::NaiveDate::parse_from_str(&trade.transaction_date, "%Y-%m-%d")
-                    .map(|d| {
-                        d.and_hms_opt(12, 0, 0)
-                            .unwrap_or_default()
-                            .and_utc()
-                            .timestamp_millis()
-                    })
-                    .unwrap_or(0);
+                let ts = parse_iso_date(&trade.transaction_date)
+                    .ok()
+                    .and_then(|d| d.with_hms(12, 0, 0).ok())
+                    .map_or(0, |dt| dt.assume_utc().unix_millis());
                 if let Some(bar_idx) = find_bar(ts) {
                     let is_buy =
                         !matches!(trade.transaction_type.chars().next(), Some('S') | Some('D'));

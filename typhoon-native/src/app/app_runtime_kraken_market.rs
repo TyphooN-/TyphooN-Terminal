@@ -149,7 +149,7 @@ impl TyphooNApp {
             let _ = self.broker_tx.send(BrokerCmd::KrakenGetPairs);
             self.kraken_pairs_requested = true;
         }
-        let now_ts = chrono::Utc::now().timestamp();
+        let now_ts = ::time::OffsetDateTime::now_utc().unix_timestamp();
         if self.cache_loaded
             && self.kraken_enabled
             && self.kraken_scrape_xstocks
@@ -247,7 +247,8 @@ impl TyphooNApp {
         // the gate fire a spurious re-fetch during the in-flight window. If the
         // worker never delivers, the 120s timer is a self-heal fallback.
         self.kraken_equity_universe_requested = true;
-        self.kraken_equity_universe_retry_after_ts = chrono::Utc::now().timestamp() + 120;
+        self.kraken_equity_universe_retry_after_ts =
+            ::time::OffsetDateTime::now_utc().unix_timestamp() + 120;
 
         // Digest the full ~13k-symbol catalog (filter/map/sort/dedup) AND the Reg
         // SHO refresh (a network/DB `block_on`) OFF the render thread — together
@@ -377,7 +378,7 @@ impl TyphooNApp {
             // Arm the queue-side pause to stop NEW dispatches and silence the
             // per-fetch errors — the first 429 produced a single tracing::warn
             // at the engine.
-            let now = chrono::Utc::now().timestamp();
+            let now = ::time::OffsetDateTime::now_utc().unix_timestamp();
             let pause = typhoon_engine::broker::kraken::iapi_rate_limited_for_secs().unwrap_or(60);
             if now + pause > self.kraken_equities_sync_pause_until_ts {
                 self.kraken_equities_sync_pause_until_ts = now + pause;
@@ -439,7 +440,7 @@ impl TyphooNApp {
             .iter()
             .any(|pos| pos.asset_id.starts_with("equity_balance:"));
         if had_balance_equity_positions || has_balance_equity_positions {
-            self.positions_last_update_ts = chrono::Utc::now().timestamp();
+            self.positions_last_update_ts = ::time::OffsetDateTime::now_utc().unix_timestamp();
             self.kr_positions = next_positions;
             self.kr_positions_by_symbol = self
                 .kr_positions

@@ -1,5 +1,6 @@
 use super::BgData;
 use super::sync_workset::normalize_sync_timeframe_key;
+use typhoon_engine::core::datetime::TimestampExt;
 
 /// Per-(broker,TF) bar-sync health snapshot for the Sync Status window + the
 /// compact Storage Manager banner. When Research / Backtest sync tallies land
@@ -78,7 +79,7 @@ pub(super) fn compute_bar_sync_stats(
         }
     }
 
-    let now_ms = chrono::Utc::now().timestamp_millis();
+    let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
     for (key, bar_count, write_ts_s) in detailed_stats {
         let mut parts = key.splitn(3, ':');
         let Some(prefix) = parts.next() else {
@@ -416,7 +417,7 @@ mod tests {
 
     #[test]
     fn compute_bar_sync_stats_counts_current_detailed_rows() {
-        let now_s = chrono::Utc::now().timestamp();
+        let now_s = ::time::OffsetDateTime::now_utc().unix_timestamp();
         let old_bar_ms = (now_s - 90 * 86_400).saturating_mul(1000);
         let rows = compute_bar_sync_stats(
             &[
@@ -448,7 +449,7 @@ mod tests {
         // last cache write was also 48h ago (so `recently_checked` is false).
         // Without the backfill_complete escape hatch this row would land in
         // Stale; with it, it stays Healthy because Kraken has no newer bar.
-        let now_s = chrono::Utc::now().timestamp();
+        let now_s = ::time::OffsetDateTime::now_utc().unix_timestamp();
         let aged_bar_ms = (now_s - 48 * 3600).saturating_mul(1000);
         let aged_write_s = now_s - 48 * 3600;
         let key = "kraken:BTC/USD:1Hour".to_string();
@@ -480,7 +481,7 @@ mod tests {
 
     #[test]
     fn compute_bar_sync_stats_exposes_fallback_provider_rows() {
-        let now_s = chrono::Utc::now().timestamp();
+        let now_s = ::time::OffsetDateTime::now_utc().unix_timestamp();
         let rows = compute_bar_sync_stats(
             &[("yahoo-chart:TNDM:1Day".into(), 10, now_s)],
             &std::collections::HashMap::new(),
@@ -497,7 +498,7 @@ mod tests {
 
     #[test]
     fn compute_bar_sync_stats_hides_obsolete_assist_low_timeframe_rows_but_keeps_kraken_equities() {
-        let now_s = chrono::Utc::now().timestamp();
+        let now_s = ::time::OffsetDateTime::now_utc().unix_timestamp();
         let rows = compute_bar_sync_stats(
             &[
                 ("alpaca:AAPL:1Min".into(), 10, now_s),
@@ -608,7 +609,7 @@ mod tests {
 
     #[test]
     fn compute_bar_sync_stats_surfaces_kraken_equity_intraday_universe_rows() {
-        let now_s = chrono::Utc::now().timestamp();
+        let now_s = ::time::OffsetDateTime::now_utc().unix_timestamp();
         let rows = compute_bar_sync_stats(
             &[
                 ("kraken-equities:AAPL:15Min".into(), 10, now_s),
@@ -633,7 +634,7 @@ mod tests {
 
     #[test]
     fn kraken_native_sources_are_reported_as_separate_lanes() {
-        let now_s = chrono::Utc::now().timestamp();
+        let now_s = ::time::OffsetDateTime::now_utc().unix_timestamp();
         let rows = compute_bar_sync_stats(
             &[
                 ("kraken:BTC/USD:1Day".into(), 10, now_s),
@@ -658,7 +659,7 @@ mod tests {
 
     #[test]
     fn backfill_complete_pair_reports_settled_bucket_without_counting_stale() {
-        let now_s = chrono::Utc::now().timestamp();
+        let now_s = ::time::OffsetDateTime::now_utc().unix_timestamp();
         let aged_bar_ms = (now_s - 48 * 3600).saturating_mul(1000);
         let aged_write_s = now_s - 48 * 3600;
         let key = "kraken:ETH/USD:1Hour".to_string();

@@ -298,7 +298,7 @@ impl TyphooNApp {
         let entry = AlpacaNoDataPair {
             symbol,
             timeframe,
-            marked_at: chrono::Utc::now().timestamp(),
+            marked_at: ::time::OffsetDateTime::now_utc().unix_timestamp(),
             reason: reason.to_string(),
         };
         let changed = match self.alpaca_no_data_pairs.get(&key) {
@@ -341,7 +341,7 @@ impl TyphooNApp {
             if let Ok(Some(json)) = cache.get_kv("broker:unresolvable_pairs") {
                 match serde_json::from_str::<Vec<UnresolvablePair>>(&json) {
                     Ok(entries) => {
-                        let now_s = chrono::Utc::now().timestamp();
+                        let now_s = ::time::OffsetDateTime::now_utc().unix_timestamp();
                         self.unresolvable_pairs = entries
                             .into_iter()
                             .filter(|entry| {
@@ -371,7 +371,7 @@ impl TyphooNApp {
         if self.cache.is_none() {
             return;
         }
-        let now_s = chrono::Utc::now().timestamp();
+        let now_s = ::time::OffsetDateTime::now_utc().unix_timestamp();
         let mut entries: Vec<UnresolvablePair> = self
             .unresolvable_pairs
             .values()
@@ -435,7 +435,7 @@ impl TyphooNApp {
             symbol,
             timeframe,
             reason: reason.to_string(),
-            ts: chrono::Utc::now().timestamp(),
+            ts: ::time::OffsetDateTime::now_utc().unix_timestamp(),
         };
         let changed = self
             .unresolvable_pairs
@@ -537,7 +537,7 @@ impl TyphooNApp {
         let entry = AlpacaBackfillCompletePair {
             symbol,
             timeframe,
-            marked_at: chrono::Utc::now().timestamp(),
+            marked_at: ::time::OffsetDateTime::now_utc().unix_timestamp(),
             bar_count: bar_count as i64,
             target_bars: target_bars as i64,
         };
@@ -660,7 +660,7 @@ impl TyphooNApp {
         let entry = AlpacaBackfillCompletePair {
             symbol,
             timeframe,
-            marked_at: chrono::Utc::now().timestamp(),
+            marked_at: ::time::OffsetDateTime::now_utc().unix_timestamp(),
             bar_count: bar_count as i64,
             target_bars: bar_count as i64,
         };
@@ -695,7 +695,7 @@ impl TyphooNApp {
         let entry = AlpacaBackfillCompletePair {
             symbol,
             timeframe,
-            marked_at: chrono::Utc::now().timestamp(),
+            marked_at: ::time::OffsetDateTime::now_utc().unix_timestamp(),
             bar_count: bar_count as i64,
             target_bars: target_bars as i64,
         };
@@ -732,7 +732,7 @@ impl TyphooNApp {
         let entry = AlpacaBackfillCompletePair {
             symbol,
             timeframe,
-            marked_at: chrono::Utc::now().timestamp(),
+            marked_at: ::time::OffsetDateTime::now_utc().unix_timestamp(),
             bar_count: bar_count as i64,
             target_bars: target_bars as i64,
         };
@@ -813,7 +813,7 @@ impl TyphooNApp {
         {
             return;
         }
-        let now = chrono::Utc::now().timestamp();
+        let now = ::time::OffsetDateTime::now_utc().unix_timestamp();
         let partial = reason.contains("partial");
         if let Some(e) = self
             .alpaca_retry_queue
@@ -863,7 +863,7 @@ impl TyphooNApp {
         if !self.alpaca_no_data_loaded {
             self.alpaca_no_data_load();
         }
-        let now = chrono::Utc::now().timestamp();
+        let now = ::time::OffsetDateTime::now_utc().unix_timestamp();
         if now - self.alpaca_retry_last_poll < 10 {
             return;
         }
@@ -973,7 +973,7 @@ impl TyphooNApp {
         if ts == 0 {
             return ("— never".to_string(), AXIS_TEXT);
         }
-        let age = chrono::Utc::now().timestamp() - ts;
+        let age = ::time::OffsetDateTime::now_utc().unix_timestamp() - ts;
         if age < 0 {
             // Clock skew — treat as fresh
             return ("fresh".to_string(), egui::Color32::from_rgb(120, 220, 120));

@@ -266,7 +266,7 @@ impl TyphooNApp {
                     );
                 }
                 BrokerMsg::Error(e) => {
-                    let now = chrono::Utc::now().timestamp();
+                    let now = ::time::OffsetDateTime::now_utc().unix_timestamp();
                     self.handle_broker_error(e, now);
                 }
                 BrokerMsg::Unresolvable {
@@ -1041,7 +1041,7 @@ impl TyphooNApp {
                     timeframe,
                     reason,
                 } => {
-                    let now = chrono::Utc::now().timestamp();
+                    let now = ::time::OffsetDateTime::now_utc().unix_timestamp();
                     if alpaca_retry_reason_is_rate_limited(&reason)
                         && self.alpaca_sync_pause_until_ts <= now
                     {

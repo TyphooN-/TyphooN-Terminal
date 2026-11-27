@@ -4,6 +4,7 @@
 //! Provides Alpaca REST trading operations: open, close, partial close by
 //! quantity/percentage where the API supports it, modify, and account info.
 
+use crate::core::datetime::{TimestampExt, parse_iso_date, parse_rfc3339};
 use futures_util::{SinkExt, StreamExt};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
@@ -312,7 +313,7 @@ fn normalize_option_expiration_date(expiry: &str) -> Result<String, String> {
     if !valid {
         return Err("Options chain rejected: expiration_date must be YYYY-MM-DD".to_string());
     }
-    chrono::NaiveDate::parse_from_str(expiry, "%Y-%m-%d")
+    parse_iso_date(expiry)
         .map_err(|_| "Options chain rejected: expiration_date must be a valid date".to_string())?;
     Ok(expiry.to_string())
 }
@@ -2169,9 +2170,9 @@ impl AlpacaBroker {
         // Strip /USD for crypto symbols (Finnhub uses BINANCE:BTCUSDT format for crypto)
         let clean_sym = symbol.trim().replace("/USD", "").replace("/", "");
 
-        let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
-        let week_ago = (chrono::Utc::now() - chrono::Duration::days(7))
-            .format("%Y-%m-%d")
+        let today = ::time::OffsetDateTime::now_utc().date().to_string();
+        let week_ago = (::time::OffsetDateTime::now_utc() - ::time::SignedDuration::days(7))
+            .date()
             .to_string();
 
         let resp = sec_client()
@@ -2202,7 +2203,7 @@ impl AlpacaBroker {
                 "summary": a["summary"].as_str().unwrap_or(""),
                 "url": a["url"].as_str().unwrap_or(""),
                 "source": a["source"].as_str().unwrap_or("Finnhub"),
-                "created_at": chrono::DateTime::from_timestamp(a["datetime"].as_i64().unwrap_or(0), 0)
+                "created_at": ::time::OffsetDateTime::from_unix_timestamp(a["datetime"].as_i64().unwrap_or(0)).ok()
                     .map(|dt| dt.to_rfc3339())
                     .unwrap_or_default(),
                 "images": [],
@@ -2857,8 +2858,8 @@ impl AlpacaBroker {
         if symbols.is_empty() {
             return Ok((HashMap::new(), FetchOutcome::Complete));
         }
-        let start = chrono::Utc::now()
-            - chrono::Duration::days(lookback_days_for_request(
+        let start = ::time::OffsetDateTime::now_utc()
+            - ::time::SignedDuration::days(lookback_days_for_request(
                 false,
                 timeframe,
                 Self::normalize_bar_limit(lookback_bars),
@@ -2883,7 +2884,10 @@ impl AlpacaBroker {
                 if let Some(ref token) = next_page_token {
                     params.push(("page_token", token.clone()));
                 } else {
-                    params.push(("start", start.format("%Y-%m-%dT00:00:00Z").to_string()));
+                    params.push((
+                        "start",
+                        start.date().midnight().assume_utc().to_rfc3339_seconds_z(),
+                    ));
                 }
                 if let Some(feed) = feed {
                     params.push(("feed", feed.to_string()));
@@ -3067,8 +3071,8 @@ impl AlpacaBroker {
         // Incremental fetch: if caller provides a cached timestamp, start from there
         // instead of the full lookback. This reduces 13+ chunks to 1-2 chunks.
         let earliest_start = if let Some(after_ts) = after_timestamp {
-            if let Ok(parsed) = chrono::DateTime::parse_from_rfc3339(after_ts) {
-                let cached_start = parsed.with_timezone(&chrono::Utc);
+            if let Ok(parsed) = parse_rfc3339(after_ts) {
+                let cached_start = parsed.to_offset(::time::UtcOffset::UTC);
                 tracing::debug!(
                     "{} @ {}{}: incremental fetch from {} (cache hit)",
                     symbol,
@@ -3078,10 +3082,10 @@ impl AlpacaBroker {
                 );
                 cached_start
             } else {
-                chrono::Utc::now() - chrono::Duration::days(lookback_days)
+                ::time::OffsetDateTime::now_utc() - ::time::SignedDuration::days(lookback_days)
             }
         } else {
-            chrono::Utc::now() - chrono::Duration::days(lookback_days)
+            ::time::OffsetDateTime::now_utc() - ::time::SignedDuration::days(lookback_days)
         };
 
         let mut last_error = String::new();
@@ -3122,7 +3126,11 @@ impl AlpacaBroker {
                 if let Some(ref token) = next_page_token {
                     params.push(("page_token", token.clone()));
                 } else {
-                    let start_str = earliest_start.format("%Y-%m-%dT00:00:00Z").to_string();
+                    let start_str = earliest_start
+                        .date()
+                        .midnight()
+                        .assume_utc()
+                        .to_rfc3339_seconds_z();
                     params.push(("start", start_str));
                 }
                 if let Some(f) = feed {

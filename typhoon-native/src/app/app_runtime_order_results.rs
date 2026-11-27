@@ -1,5 +1,6 @@
 use super::*;
 use crate::app::app_runtime_support::is_routine_market_data_status;
+use typhoon_engine::core::datetime::TimestampExt;
 
 /// Normalise a raw symbol to the ticker to subscribe on Alpaca's market-data WS,
 /// or `None` if it shouldn't be (Kraken xStock, crypto, or non-equity form).
@@ -183,7 +184,7 @@ impl TyphooNApp {
         if msg.starts_with("Compact complete:") {
             self.auto_compact_in_progress = false;
             self.auto_compact_started_ms = 0;
-            self.auto_compact_last_run_ms = chrono::Utc::now().timestamp_millis();
+            self.auto_compact_last_run_ms = ::time::OffsetDateTime::now_utc().unix_millis();
             self.sync_preferences_save();
         }
 

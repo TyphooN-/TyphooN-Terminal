@@ -113,7 +113,7 @@ pub fn create_research_tables(conn: &Connection) -> Result<(), String> {
 }
 
 pub(super) fn now_ts() -> i64 {
-    chrono::Utc::now().timestamp()
+    ::time::OffsetDateTime::now_utc().unix_timestamp()
 }
 
 fn ensure_column(

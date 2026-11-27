@@ -175,7 +175,7 @@ impl NewsArticle {
 }
 
 fn now_ts() -> i64 {
-    chrono::Utc::now().timestamp()
+    ::time::OffsetDateTime::now_utc().unix_timestamp()
 }
 
 // ── SQLite schema ─────────────────────────────────────────────────────────

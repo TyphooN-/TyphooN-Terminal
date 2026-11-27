@@ -357,7 +357,7 @@ impl TyphooNApp {
                         typhoon_engine::core::research::get_ivol(&conn, &sym).unwrap_or(None);
                     let mut hist: Vec<typhoon_engine::core::research::IvolObservation> =
                         prior.map(|p| p.history).unwrap_or_default();
-                    let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                    let today = ::time::OffsetDateTime::now_utc().date().to_string();
                     if iv > 0.0 {
                         hist.retain(|h| h.date != today);
                         hist.push(typhoon_engine::core::research::IvolObservation {

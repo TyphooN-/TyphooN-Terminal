@@ -59,6 +59,7 @@
 //! it reports why it declined rather than guessing.
 
 use crate::broker::alpaca::Bar;
+use crate::core::datetime::{TimestampExt, parse_rfc3339};
 use crate::core::market_session;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -174,7 +175,7 @@ pub enum CalendarVerdict {
     Expected,
     /// A non-trading weekday-of-week under the policy.
     Weekend {
-        weekday: chrono::Weekday,
+        weekday: ::time::Weekday,
     },
     /// A recognised US market holiday.
     Holiday {
@@ -202,20 +203,24 @@ impl CalendarPolicy {
     /// session window applies at all.
     pub fn verdict_at(
         self,
-        utc: chrono::DateTime<chrono::Utc>,
+        utc: ::time::OffsetDateTime,
         granularity: CalendarGranularity,
     ) -> CalendarVerdict {
-        use chrono::{Datelike, Timelike, Weekday};
+        use ::time::Weekday;
         match self {
             Self::Continuous24x7 => CalendarVerdict::Expected,
             Self::WeekdaysOnly => match utc.weekday() {
-                weekday @ (Weekday::Sat | Weekday::Sun) => CalendarVerdict::Weekend { weekday },
+                weekday @ (Weekday::Saturday | Weekday::Sunday) => {
+                    CalendarVerdict::Weekend { weekday }
+                }
                 _ => CalendarVerdict::Expected,
             },
             Self::UsEquityRegular => {
-                let date = utc.date_naive();
+                let date = utc.date();
                 match date.weekday() {
-                    weekday @ (Weekday::Sat | Weekday::Sun) => CalendarVerdict::Weekend { weekday },
+                    weekday @ (Weekday::Saturday | Weekday::Sunday) => {
+                        CalendarVerdict::Weekend { weekday }
+                    }
                     _ => match market_session::us_market_holiday(date) {
                         Some(name) => CalendarVerdict::Holiday { name },
                         None => CalendarVerdict::Expected,
@@ -242,7 +247,7 @@ impl CalendarPolicy {
                 }
                 let evening = eastern.hour() >= 20;
                 if evening {
-                    let next = date + chrono::Duration::days(1);
+                    let next = date + ::time::SignedDuration::days(1);
                     if let Some(name) = market_session::us_market_holiday(next) {
                         return CalendarVerdict::Holiday { name };
                     }
@@ -251,9 +256,9 @@ impl CalendarPolicy {
                 // not two weekend days: Friday evening and Sunday daytime are
                 // part of it, and Sunday evening is not.
                 let weekend_closed = match date.weekday() {
-                    Weekday::Sat => true,
-                    Weekday::Sun => !evening,
-                    Weekday::Fri => evening,
+                    Weekday::Saturday => true,
+                    Weekday::Sunday => !evening,
+                    Weekday::Friday => evening,
                     _ => false,
                 };
                 if weekend_closed {
@@ -269,7 +274,7 @@ impl CalendarPolicy {
     /// Whether a bar is expected at this UTC instant under the policy.
     fn expects_instant(
         self,
-        utc: chrono::DateTime<chrono::Utc>,
+        utc: ::time::OffsetDateTime,
         granularity: CalendarGranularity,
     ) -> bool {
         self.verdict_at(utc, granularity) == CalendarVerdict::Expected
@@ -1574,15 +1579,34 @@ fn parse_timeframe(timeframe: &str) -> Option<TimeframeStep> {
 
 // ── QA pass ────────────────────────────────────────────────────────
 
-fn parse_utc(timestamp: &str) -> Option<chrono::DateTime<chrono::Utc>> {
-    chrono::DateTime::parse_from_rfc3339(timestamp)
+fn parse_utc(timestamp: &str) -> Option<::time::OffsetDateTime> {
+    parse_rfc3339(timestamp)
         .ok()
-        .map(|dt| dt.with_timezone(&chrono::Utc))
+        .map(|dt| dt.to_offset(::time::UtcOffset::UTC))
 }
 
 fn format_utc(epoch_seconds: i64) -> Option<String> {
-    chrono::DateTime::from_timestamp(epoch_seconds, 0)
-        .map(|dt| dt.to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
+    ::time::OffsetDateTime::from_unix_timestamp(epoch_seconds)
+        .ok()
+        .map(|dt| dt.to_rfc3339_seconds_z())
+}
+
+/// Persisted weekday text for [`DatasetQaIssue::UnexpectedWeekendBar`].
+///
+/// Hashed into the QA report and sealed into `manifest_id`, so it is spelled
+/// out here instead of borrowed from a dependency's `Display`: these are the
+/// exact words recorded by every manifest stored before the `time` migration.
+fn weekday_text(weekday: ::time::Weekday) -> &'static str {
+    use ::time::Weekday;
+    match weekday {
+        Weekday::Monday => "Mon",
+        Weekday::Tuesday => "Tue",
+        Weekday::Wednesday => "Wed",
+        Weekday::Thursday => "Thu",
+        Weekday::Friday => "Fri",
+        Weekday::Saturday => "Sat",
+        Weekday::Sunday => "Sun",
+    }
 }
 
 /// Run the deterministic dataset QA pass under the default policy.
@@ -1662,7 +1686,7 @@ pub fn run_dataset_qa_with_policy(
         findings.push(None, None, DatasetQaIssue::EmptyDataset);
     }
 
-    let mut previous: Option<(usize, chrono::DateTime<chrono::Utc>, String)> = None;
+    let mut previous: Option<(usize, ::time::OffsetDateTime, String)> = None;
 
     for (index, bar) in bars.iter().enumerate() {
         let instant = parse_utc(&bar.timestamp);
@@ -1730,7 +1754,7 @@ pub fn run_dataset_qa_with_policy(
                     Some(index),
                     Some(timestamp),
                     DatasetQaIssue::UnexpectedWeekendBar {
-                        weekday: weekday.to_string(),
+                        weekday: weekday_text(weekday).to_string(),
                     },
                 ),
                 CalendarVerdict::Holiday { name } => findings.push(
@@ -2031,8 +2055,8 @@ fn check_bar_values(bar: &Bar, push: &mut impl FnMut(DatasetQaIssue)) {
 /// not accused of missing every Saturday and a US-equity series is not accused
 /// of missing Thanksgiving. Bounded by [`MAX_GAP_SLOTS_SCANNED`].
 fn gap_issue(
-    start: chrono::DateTime<chrono::Utc>,
-    current: chrono::DateTime<chrono::Utc>,
+    start: ::time::OffsetDateTime,
+    current: ::time::OffsetDateTime,
     step_seconds: u64,
     calendar: CalendarPolicy,
     granularity: CalendarGranularity,
@@ -2042,12 +2066,12 @@ fn gap_issue(
     let mut scanned = 0u64;
     let mut scan_truncated = false;
     let mut expected_next: Option<String> = None;
-    let mut slot = start.timestamp();
+    let mut slot = start.unix_timestamp();
 
     loop {
         let next = slot.checked_add(step)?;
         slot = next;
-        if slot >= current.timestamp() {
+        if slot >= current.unix_timestamp() {
             break;
         }
         scanned += 1;
@@ -2055,7 +2079,7 @@ fn gap_issue(
             scan_truncated = true;
             break;
         }
-        let slot_instant = chrono::DateTime::from_timestamp(slot, 0)?;
+        let slot_instant = ::time::OffsetDateTime::from_unix_timestamp(slot).ok()?;
         if calendar.expects_instant(slot_instant, granularity) {
             missing_slots += 1;
             if expected_next.is_none() {

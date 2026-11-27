@@ -39,12 +39,16 @@ impl TyphooNApp {
                                 ui.end_row();
 
                                 for t in &self.kraken_trades {
-                                    let dt = chrono::DateTime::<chrono::Utc>::from_timestamp(
-                                        t.time as i64,
-                                        0,
-                                    )
-                                    .map(|d| d.format("%Y-%m-%d %H:%M").to_string())
-                                    .unwrap_or_else(|| format!("{:.0}", t.time));
+                                    let dt =
+                                        ::time::OffsetDateTime::from_unix_timestamp(t.time as i64)
+                                            .ok()
+                                            .map(|d| {
+                                                d.format(::time::macros::format_description!(
+                                                    "[year]-[month]-[day] [hour]:[minute]"
+                                                ))
+                                                .unwrap_or_default()
+                                            })
+                                            .unwrap_or_else(|| format!("{:.0}", t.time));
 
                                     ui.label(dt);
                                     ui.label(&t.pair);
@@ -107,11 +111,16 @@ impl TyphooNApp {
                                     ui.end_row();
 
                                     for order in &self.kraken_open_orders {
-                                        let dt = chrono::DateTime::<chrono::Utc>::from_timestamp(
+                                        let dt = ::time::OffsetDateTime::from_unix_timestamp(
                                             order.opentm as i64,
-                                            0,
                                         )
-                                        .map(|d| d.format("%Y-%m-%d %H:%M").to_string())
+                                        .ok()
+                                        .map(|d| {
+                                            d.format(::time::macros::format_description!(
+                                                "[year]-[month]-[day] [hour]:[minute]"
+                                            ))
+                                            .unwrap_or_default()
+                                        })
                                         .unwrap_or_else(|| format!("{:.0}", order.opentm));
                                         let side_color = if order.r#type == "buy" {
                                             egui::Color32::from_rgb(46, 204, 113)

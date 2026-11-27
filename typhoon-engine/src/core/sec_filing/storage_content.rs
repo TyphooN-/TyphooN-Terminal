@@ -24,7 +24,7 @@ pub fn store_filing_content(
     company: &str,
     content: &str,
 ) -> Result<(), String> {
-    let now = chrono::Utc::now().timestamp();
+    let now = ::time::OffsetDateTime::now_utc().unix_timestamp();
     const MAX_PLAIN_BYTES: usize = 500_000;
     let stored: std::borrow::Cow<str> = if content.len() > MAX_PLAIN_BYTES {
         // Find a UTF-8 char boundary at or before the limit
@@ -167,7 +167,8 @@ pub fn get_unfetched_filings(conn: &Connection, limit: usize) -> Result<Vec<SecF
     // prepare_cached: called repeatedly by the content backfill worker. Skip
     // recently failed fetches and stop after a few hard failures so one SEC
     // 403/404 batch cannot monopolize every background cycle.
-    let retry_before = chrono::Utc::now().timestamp() - CONTENT_FETCH_RETRY_COOLDOWN_SECS;
+    let retry_before =
+        ::time::OffsetDateTime::now_utc().unix_timestamp() - CONTENT_FETCH_RETRY_COOLDOWN_SECS;
     let mut stmt = conn.prepare_cached(
         "SELECT f.id, f.ticker, f.form_type, f.accession_number, f.filing_date, f.url,
                 f.company_name, f.importance_score, f.category, f.summary, f.insider_flag, f.created_at
@@ -227,7 +228,7 @@ pub fn mark_filing_content_fetch_failed(
          WHERE accession_number = ?1",
         params![
             accession,
-            chrono::Utc::now().timestamp(),
+            ::time::OffsetDateTime::now_utc().unix_timestamp(),
             truncated_error.as_ref()
         ],
     )
@@ -256,7 +257,8 @@ pub fn get_unparsed_form4_filings(
     const MAX_INSIDER_PARSE_ATTEMPTS: i64 = 3;
     const INSIDER_PARSE_RETRY_COOLDOWN_SECS: i64 = 6 * 60 * 60;
 
-    let retry_before = chrono::Utc::now().timestamp() - INSIDER_PARSE_RETRY_COOLDOWN_SECS;
+    let retry_before =
+        ::time::OffsetDateTime::now_utc().unix_timestamp() - INSIDER_PARSE_RETRY_COOLDOWN_SECS;
     let mut stmt = conn
         .prepare_cached(
             "SELECT id, ticker, form_type, accession_number, filing_date, url,
@@ -309,7 +311,10 @@ pub fn mark_form4_insider_parsed(conn: &Connection, accession: &str) -> Result<(
              insider_parse_attempts = COALESCE(insider_parse_attempts, 0) + 1,
              insider_last_attempt_at = ?2
          WHERE accession_number = ?1",
-        params![accession, chrono::Utc::now().timestamp()],
+        params![
+            accession,
+            ::time::OffsetDateTime::now_utc().unix_timestamp()
+        ],
     )
     .map_err(|e| format!("Mark form4 parsed failed: {e}"))?;
     Ok(())
@@ -324,7 +329,10 @@ pub fn mark_form4_insider_parse_failed(conn: &Connection, accession: &str) -> Re
          SET insider_parse_attempts = COALESCE(insider_parse_attempts, 0) + 1,
              insider_last_attempt_at = ?2
          WHERE accession_number = ?1",
-        params![accession, chrono::Utc::now().timestamp()],
+        params![
+            accession,
+            ::time::OffsetDateTime::now_utc().unix_timestamp()
+        ],
     )
     .map_err(|e| format!("Mark form4 parse failed: {e}"))?;
     Ok(())

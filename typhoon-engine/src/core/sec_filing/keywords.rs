@@ -6,7 +6,10 @@ use rusqlite::{Connection, params};
 pub fn add_keyword(conn: &Connection, keyword: &str) -> Result<(), String> {
     conn.execute(
         "INSERT OR IGNORE INTO sec_keyword_watchlist (keyword, created_at) VALUES (?1, ?2)",
-        params![keyword.to_lowercase(), chrono::Utc::now().timestamp()],
+        params![
+            keyword.to_lowercase(),
+            ::time::OffsetDateTime::now_utc().unix_timestamp()
+        ],
     )
     .map_err(|e| format!("Add keyword failed: {e}"))?;
     Ok(())

@@ -34,7 +34,7 @@ impl TyphooNApp {
             }
             BrokerMsg::EconCalendarData(events) => {
                 self.econ_events = events;
-                self.econ_last_fetch_ts = chrono::Utc::now().timestamp();
+                self.econ_last_fetch_ts = ::time::OffsetDateTime::now_utc().unix_timestamp();
                 self.log.push_back(LogEntry::info(format!(
                     "Economic calendar: {} events loaded",
                     self.econ_events.len()

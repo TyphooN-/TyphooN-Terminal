@@ -1,9 +1,10 @@
-use super::*;
-use crate::app::trade_ops::obsolete_nonspot_low_timeframe;
 use super::state::PreloadedCacheMarks;
+use super::*;
 use crate::app::app_runtime_support::{
     should_auto_start_background_scope_scrape, should_auto_start_kraken_fundamentals_scrape,
 };
+use crate::app::trade_ops::obsolete_nonspot_low_timeframe;
+use typhoon_engine::core::datetime::TimestampExt;
 
 pub(super) fn install_image_loaders(
     cc: &eframe::CreationContext<'_>,
@@ -125,7 +126,7 @@ pub(super) fn spawn_async_cache_open(
                             );
                             if let Err(e) = c.put_kv(
                                 NON_SPOT_M1M5_PURGE_KEY,
-                                &chrono::Utc::now().to_rfc3339(),
+                                &::time::OffsetDateTime::now_utc().to_rfc3339(),
                             ) {
                                 tracing::warn!(
                                     "Cache-open thread: failed to record purge flag: {e}"
