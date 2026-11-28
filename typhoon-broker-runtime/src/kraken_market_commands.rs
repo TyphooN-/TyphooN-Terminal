@@ -74,7 +74,7 @@ pub async fn handle_kraken_market_command(
                 };
                 let kb =
                     typhoon_engine::broker::kraken::KrakenBroker::new(String::new(), String::new());
-                let result = kb.get_equity_history(&symbol, interval_minutes, None).await;
+                let result = kb.get_equity_history(&symbol, interval_minutes).await;
                 match result {
                     Ok(bars) => {
                         let count = bars.len();

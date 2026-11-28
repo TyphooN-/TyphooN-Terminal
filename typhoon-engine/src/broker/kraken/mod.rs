@@ -597,12 +597,22 @@ impl KrakenBroker {
     }
 
     /// Fetch delayed historical candles for Kraken Securities/equities from
-    /// Kraken Pro's internal equities market-data API. The interval is minutes.
+    /// Kraken Pro's internal equities market-data API. The interval is in
+    /// minutes; Kraken selects the history window.
     pub async fn get_equity_history(
         &self,
         symbol: &str,
         interval_minutes: u32,
-        since_seconds: Option<i64>,
+    ) -> Result<Vec<KrakenEquityBar>, String> {
+        self.get_equity_history_from(KRAKEN_INTERNAL_API_BASE_URL, symbol, interval_minutes)
+            .await
+    }
+
+    async fn get_equity_history_from(
+        &self,
+        base_url: &str,
+        symbol: &str,
+        interval_minutes: u32,
     ) -> Result<Vec<KrakenEquityBar>, String> {
         let symbol = symbol
             .trim()
@@ -616,22 +626,20 @@ impl KrakenBroker {
             return Err(format!("{IAPI_RL_PREFIX} ({secs}s remaining)"));
         }
         let interval = interval_minutes.max(1).to_string();
-        let since = since_seconds.unwrap_or(0).max(0).to_string();
         // Endpoint lives under `/markets/equities/{symbol}/...` like the ticker
         // call above; the previous path without the `equities/` segment now
         // 404s with `{"errors":[{"type":"Unknown method"}]}`. Kraken doesn't
         // dispatch on `asset_class` alone — the URL has to be in the equities
         // namespace.
-        let url =
-            format!("{KRAKEN_INTERNAL_API_BASE_URL}/markets/equities/{symbol}/ticker/history");
+        let url = format!("{base_url}/markets/equities/{symbol}/ticker/history");
         let resp = self
             .client
             .get(&url)
             .header("Accept", "application/json")
             .header("Referer", "https://pro.kraken.com/app/")
+            // Unlike Spot OHLC, equity history rejects `since`, even `since=0`.
             .query(&[
                 ("interval", interval.as_str()),
-                ("since", since.as_str()),
                 ("asset_class", "equity"),
                 ("include_range", "market-hours"),
                 ("delayed", "true"),
@@ -676,11 +684,16 @@ impl KrakenBroker {
                 return Err(format!("Kraken equity history error: {msg}"));
             }
         }
+        // The equities endpoint now returns `data` directly, with a separate
+        // `current` candle. Keep only closed bars and accept the older wrapper.
         let rows = body
-            .get("result")
-            .and_then(|v| v.get("data"))
-            .and_then(|v| v.as_array())
-            .ok_or_else(|| format!("Kraken equity history: no data for {symbol}"))?;
+            .get("data")
+            .and_then(serde_json::Value::as_array)
+            .or_else(|| {
+                body.pointer("/result/data")
+                    .and_then(serde_json::Value::as_array)
+            })
+            .ok_or_else(|| format!("Kraken equity history for {symbol}: missing data array"))?;
         let mut bars = Vec::with_capacity(rows.len());
         for row in rows {
             let time_s = row.get("time").and_then(parse_json_i64).unwrap_or_default();

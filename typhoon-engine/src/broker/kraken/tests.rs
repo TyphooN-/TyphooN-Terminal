@@ -1,5 +1,100 @@
 use super::*;
 
+async fn equity_history_fixture(
+    body: &str,
+) -> (Result<Vec<KrakenEquityBar>, String>, reqwest::Url) {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base_url = format!("http://{}", listener.local_addr().unwrap());
+    let broker = KrakenBroker::new(String::new(), String::new());
+    let server = async {
+        let (stream, _) = listener.accept().await.unwrap();
+        let mut stream = BufReader::new(stream);
+        let mut line = String::new();
+        stream.read_line(&mut line).await.unwrap();
+        let request = reqwest::Url::parse(&base_url)
+            .unwrap()
+            .join(line.split_whitespace().nth(1).unwrap())
+            .unwrap();
+        loop {
+            line.clear();
+            let bytes = stream.read_line(&mut line).await.unwrap();
+            assert_ne!(bytes, 0, "request ended before the headers did");
+            if line == "\r\n" {
+                break;
+            }
+        }
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        stream
+            .get_mut()
+            .write_all(response.as_bytes())
+            .await
+            .unwrap();
+        request
+    };
+    tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::join!(
+            broker.get_equity_history_from(&base_url, "AAPL.EQ", 1440),
+            server,
+        )
+    })
+    .await
+    .expect("loopback equity history request timed out")
+}
+
+#[tokio::test]
+async fn equity_history_omits_since_and_preserves_the_equity_query() {
+    let (bars, request) = equity_history_fixture(
+        r#"{"result":{"data":[{"time":1450051200,"open":"28.04","high":"28.17","low":"27.45","close":"28.12","volume":"260014436"}]}}"#,
+    )
+    .await;
+    assert_eq!(request.path(), "/markets/equities/AAPL/ticker/history");
+    let query: HashMap<_, _> = request.query_pairs().into_owned().collect();
+    assert!(
+        !query.contains_key("since"),
+        "Kraken rejects the since parameter"
+    );
+    assert_eq!(query["interval"], "1440");
+    assert_eq!(query["asset_class"], "equity");
+    assert_eq!(query["include_range"], "market-hours");
+    assert_eq!(query["delayed"], "true");
+    assert_eq!(bars.unwrap()[0].time_ms, 1_450_051_200_000);
+}
+
+#[tokio::test]
+async fn equity_history_loads_top_level_closed_bars_not_the_current_candle() {
+    let (bars, _) = equity_history_fixture(
+        r#"{"data":[{"time":1450051200,"open":"28.04","high":"28.17","low":"27.45","close":"28.12","volume":"260014436"}],"current":{"time":1795737600,"open":"358.38","high":"359.5","low":"355.74","close":"358.57","volume":"22734701"},"last":"2026-11-25T00:00:00Z"}"#,
+    )
+    .await;
+    let bars = bars.unwrap();
+    assert_eq!(bars.len(), 1);
+    let bar = &bars[0];
+    assert_eq!(bar.time_ms, 1_450_051_200_000);
+    assert_eq!(
+        (bar.open, bar.high, bar.low, bar.close, bar.volume),
+        (28.04, 28.17, 27.45, 28.12, 260_014_436.0)
+    );
+}
+
+#[tokio::test]
+async fn equity_history_distinguishes_empty_data_from_a_missing_or_invalid_array() {
+    let (empty, _) = equity_history_fixture(r#"{"data":[],"current":null}"#).await;
+    assert!(empty.unwrap().is_empty());
+
+    for body in [r#"{"current":null}"#, r#"{"data":{},"current":null}"#] {
+        let (invalid, _) = equity_history_fixture(body).await;
+        let error = invalid.unwrap_err();
+        assert!(error.contains("missing data array"), "{error}");
+        assert!(!error.contains("no data"), "{error}");
+    }
+}
+
 #[test]
 fn new_creates_broker() {
     let broker = KrakenBroker::new(String::new(), String::new());
