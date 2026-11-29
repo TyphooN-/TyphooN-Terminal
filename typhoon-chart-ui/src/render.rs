@@ -200,11 +200,11 @@ pub fn draw_chart(
     let bars = &chart.bars[start_idx..end_idx];
 
     if bars.is_empty() {
-        // Show the live bar-fetch path so users know data is on the way.
+        // Static empty state: this painter cannot see loader or provider state,
+        // so it must not claim a request is in flight.
         let sym = chart.symbol.as_str();
         let line1 = format!("No data for {}", sym);
-        let line2 = "Fetching bars from Kraken when available; chart refreshes after cache update"
-            .to_string();
+        let line2 = "No cached bars yet; chart refreshes when the cache updates".to_string();
         painter.text(
             rect.center() - egui::vec2(0.0, 12.0),
             egui::Align2::CENTER_CENTER,

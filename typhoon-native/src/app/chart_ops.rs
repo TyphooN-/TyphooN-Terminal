@@ -53,6 +53,99 @@ fn deferred_chart_load_key(chart: &ChartState) -> String {
     )
 }
 
+/// Per-pass `(finalize_cap, scan_window, finalize_budget)` for the deferred chart
+/// loader. Tighter during heavy sync (trading-critical bar sync + WS take
+/// precedence; observed 2.6s stall on startup heavy_sync + news).
+fn deferred_chart_pass_caps(
+    heavy_sync: bool,
+    pump_hidden: bool,
+) -> (usize, usize, std::time::Duration) {
+    if heavy_sync {
+        (2usize, 4usize, std::time::Duration::from_millis(4))
+    } else if pump_hidden {
+        (
+            DEFERRED_CHART_FINALIZE_PER_FRAME,
+            DEFERRED_CHART_SCAN_WINDOW,
+            DEFERRED_CHART_FINALIZE_BUDGET_HIDDEN,
+        )
+    } else {
+        (
+            DEFERRED_CHART_FINALIZE_PER_FRAME,
+            DEFERRED_CHART_SCAN_WINDOW,
+            DEFERRED_CHART_FINALIZE_BUDGET_VISIBLE,
+        )
+    }
+}
+
+/// What one deferred-loader pass may do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct DeferredChartPassPlan {
+    /// Optional sweep that queues every empty open tab (background prewarm).
+    prewarm_open_tabs: bool,
+    /// Drain worker completions and run the bounded finalize/spawn scan.
+    service_queue: bool,
+}
+
+/// Queue depth deliberately does not gate servicing: `ui_heavy_sync_active`
+/// counts queued chart loads (`HEAVY_SYNC_DEFERRED_CHART_THRESHOLD`), so bailing
+/// out while heavy and backlogged deadlocked the restore — the queue kept heavy
+/// sync on and heavy sync kept the queue from draining (visible MTF cells stayed
+/// blank with zero provider fetches pending). Heavy sync only drops the optional
+/// prewarm sweep; the pass itself stays bounded by `deferred_chart_pass_caps`.
+fn deferred_chart_pass_plan(heavy_sync: bool, _queued: usize) -> DeferredChartPassPlan {
+    DeferredChartPassPlan {
+        prewarm_open_tabs: !heavy_sync,
+        service_queue: true,
+    }
+}
+
+/// Move queued visible charts (the first `window` of `visible`, in order) to the
+/// front of the deferred queue so the bounded scan reaches them — whether they
+/// still need a worker, are in flight, or already have a ready result — before
+/// optional cold tabs. Entries keep their identity and the queue keeps exactly
+/// the `queued` set; cold tabs keep their relative order. Visible charts that
+/// are not queued (loaded, or empty-retry throttled) are never enqueued here.
+/// Returns how many entries were moved: 0 when they already form the queue's
+/// prefix in priority order, so a steady grid does not rewrite the queue.
+fn promote_visible_deferred_chart_loads(
+    queue: &mut std::collections::VecDeque<usize>,
+    queued: &HashSet<usize>,
+    visible: impl IntoIterator<Item = usize>,
+    window: usize,
+) -> usize {
+    let window = window.min(DEFERRED_CHART_SCAN_WINDOW);
+    let mut wanted = [0usize; DEFERRED_CHART_SCAN_WINDOW];
+    let mut len = 0usize;
+    for idx in visible {
+        if len == window {
+            break;
+        }
+        if queued.contains(&idx) && !wanted[..len].contains(&idx) {
+            wanted[len] = idx;
+            len += 1;
+        }
+    }
+    let wanted = &wanted[..len];
+    if wanted.is_empty() {
+        return 0;
+    }
+    // The finalize cap can be smaller than the scan window, so merely being
+    // inside the scan window does not give a visible chart priority.
+    if queue
+        .iter()
+        .take(wanted.len())
+        .copied()
+        .eq(wanted.iter().copied())
+    {
+        return 0;
+    }
+    queue.retain(|idx| !wanted.contains(idx));
+    for &idx in wanted.iter().rev() {
+        queue.push_front(idx);
+    }
+    wanted.len()
+}
+
 fn empty_chart_load_retry_due(
     last_attempt: Option<std::time::Instant>,
     now: std::time::Instant,
@@ -581,16 +674,12 @@ impl TyphooNApp {
     ) {
         // Heavy broad sync + news/sec (the exact condition that produced the
         // 2687ms "deferred_chart_loads" stall in 2026-07 logs) must not block
-        // the render/pump thread. Skip chart preloads and cap work aggressively.
-        // MTF/focused cells are still served via WS + demand paths; cold tab
-        // restores can wait.
-        if self.heavy_sync_in_progress {
-            if self.deferred_chart_loads.len() > 2 {
-                return;
-            }
-            // Skip all preload queuing during heavy to avoid any queue work or
-            // should_queue checks that could accumulate cost.
-        } else {
+        // the render/pump thread: skip the optional open-tab prewarm and run the
+        // pass under the tight heavy caps. Completions, ready restores, and
+        // spawns are still serviced every pass (see `deferred_chart_pass_plan`).
+        let plan =
+            deferred_chart_pass_plan(self.heavy_sync_in_progress, self.deferred_chart_loads.len());
+        if plan.prewarm_open_tabs {
             // Keep every open chart tab warm, not just the active tab or currently
             // visible MTF cells. Users should be able to switch tabs without that
             // click being the first time bars/indicators are loaded.
@@ -599,6 +688,9 @@ impl TyphooNApp {
                     self.queue_chart_reload(idx);
                 }
             }
+        }
+        if !plan.service_queue {
+            return;
         }
 
         // ── deferred chart loading: off the render thread ──
@@ -675,23 +767,8 @@ impl TyphooNApp {
         // not-yet-loading charts up to the concurrency cap.
         let mut gpu = self.gpu_indicators.take();
         let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
-        // Tighter caps during heavy sync (trading-critical bar sync + WS take
-        // precedence; observed 2.6s stall on startup heavy_sync + news).
-        let (finalize_cap, scan_window, finalize_budget) = if self.heavy_sync_in_progress {
-            (2usize, 4usize, std::time::Duration::from_millis(4))
-        } else if self.pump_hidden {
-            (
-                DEFERRED_CHART_FINALIZE_PER_FRAME,
-                DEFERRED_CHART_SCAN_WINDOW,
-                DEFERRED_CHART_FINALIZE_BUDGET_HIDDEN,
-            )
-        } else {
-            (
-                DEFERRED_CHART_FINALIZE_PER_FRAME,
-                DEFERRED_CHART_SCAN_WINDOW,
-                DEFERRED_CHART_FINALIZE_BUDGET_VISIBLE,
-            )
-        };
+        let (finalize_cap, scan_window, finalize_budget) =
+            deferred_chart_pass_caps(self.heavy_sync_in_progress, self.pump_hidden);
         let inflight_cap = DEFERRED_CHART_MAX_INFLIGHT;
         let pass_started = std::time::Instant::now();
         let mut finalized = 0usize;
@@ -807,8 +884,11 @@ impl TyphooNApp {
         self.gpu_indicators = gpu;
 
         // Keep frames coming while loads are outstanding (covers TYPHOON_IDLE_FPS
-        // caps where the app would otherwise not continuously repaint).
-        if !self.deferred_chart_loads.is_empty() {
+        // caps where the app would otherwise not continuously repaint). Heavy
+        // sync already schedules paced frames (`request_repaint_after` in the
+        // frame tail), which keep this pass advancing without forcing
+        // full-rate repaint against the sync workers.
+        if !self.deferred_chart_loads.is_empty() && !self.heavy_sync_in_progress {
             ctx.request_repaint();
         }
     }
@@ -1258,6 +1338,25 @@ impl TyphooNApp {
         } else {
             self.log.push_back(LogEntry::warn("Cache not available"));
         }
+    }
+
+    /// Keep queued, still-empty visible charts inside the loader's front scan
+    /// window so they are spawned/finalized ahead of optional cold tabs.
+    pub(super) fn promote_visible_chart_loads(&mut self, visible: &[usize]) {
+        let (_, window, _) =
+            deferred_chart_pass_caps(self.heavy_sync_in_progress, self.pump_hidden);
+        let charts = &self.charts;
+        // Focused cell first, then grid order; only still-empty charts — a
+        // populated chart's queued refresh keeps its normal position.
+        let active = std::iter::once(self.active_tab).filter(|idx| visible.contains(idx));
+        promote_visible_deferred_chart_loads(
+            &mut self.deferred_chart_loads,
+            &self.deferred_chart_load_set,
+            active
+                .chain(visible.iter().copied())
+                .filter(|&idx| charts.get(idx).is_some_and(|c| c.bars.is_empty())),
+            window,
+        );
     }
 
     pub(super) fn queue_chart_reload(&mut self, idx: usize) {

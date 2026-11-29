@@ -574,6 +574,7 @@ impl TyphooNApp {
                     self.queue_chart_reload(vi);
                 }
             }
+            self.promote_visible_chart_loads(&mtf_indices);
 
             for (grid_pos, &vi) in mtf_indices.iter().enumerate() {
                 // Rebuild trade overlay every 120 frames (~30s) or on first load.
@@ -1034,6 +1035,9 @@ impl TyphooNApp {
             // Trade overlay is moved into the chart-mutating block below and
             // restored after draw_chart — same trick as the MTF grid above. Avoids
             // cloning Vec<TradeMarker> (with String tickers) every frame.
+
+            // A focused single pane has the same load priority as a visible grid cell.
+            self.promote_visible_chart_loads(&[self.active_tab]);
 
             // Replay mode: clamp view to the selected prepared timeline when one is installed.
             if self.replay_active {

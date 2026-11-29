@@ -434,3 +434,95 @@ fn kraken_balance_overlay_still_allows_inventory_without_position_row() {
     assert!(!kraken_position_covers_balance_asset(&positions, "WOK.EQ"));
     assert!(!kraken_position_covers_balance_asset(&positions, "WOK"));
 }
+
+#[test]
+fn deferred_chart_pass_services_queue_under_sustained_heavy_sync() {
+    // Four queued restores alone hold `ui_heavy_sync_active` true
+    // (HEAVY_SYNC_DEFERRED_CHART_THRESHOLD), so a pass that bails out while
+    // heavy and backlogged can never drain the queue that keeps it heavy.
+    for queued in [0usize, 1, 2, 3, 4, 5, 64] {
+        let plan = deferred_chart_pass_plan(true, queued);
+        assert!(
+            plan.service_queue,
+            "heavy sync with {queued} queued chart loads must still drain completions and \
+             run the bounded finalize/spawn scan"
+        );
+        assert!(
+            !plan.prewarm_open_tabs,
+            "optional open-tab prewarm stays throttled during heavy sync ({queued} queued)"
+        );
+    }
+    let calm = deferred_chart_pass_plan(false, 4);
+    assert!(calm.service_queue && calm.prewarm_open_tabs);
+
+    // The heavy-sync pass keeps its tight fixed bounds.
+    let (finalize_cap, scan_window, budget) = deferred_chart_pass_caps(true, false);
+    assert_eq!((finalize_cap, scan_window), (2, 4));
+    assert_eq!(budget, std::time::Duration::from_millis(4));
+    assert_eq!(deferred_chart_pass_caps(true, true).1, 4);
+    assert_eq!(
+        deferred_chart_pass_caps(false, false).1,
+        DEFERRED_CHART_SCAN_WINDOW
+    );
+}
+
+#[test]
+fn visible_empty_chart_loads_move_ahead_of_cold_tabs_once() {
+    // Restored queue: active-symbol cell first, then cold tabs by index; the
+    // visible MN1 cells 7/8/9 start beyond the heavy-sync scan window (4).
+    let mut queue: std::collections::VecDeque<usize> = (0..10).collect();
+    let queued: HashSet<usize> = queue.iter().copied().collect();
+    // 11 is visible but not queued (loaded, or its empty retry is throttled):
+    // promotion must not enqueue it or otherwise bypass the retry stamp.
+    let moved = promote_visible_deferred_chart_loads(&mut queue, &queued, [0, 7, 11, 8, 9], 4);
+    assert_eq!(moved, 4);
+    assert_eq!(
+        queue.iter().copied().collect::<Vec<_>>(),
+        vec![0, 7, 8, 9, 1, 2, 3, 4, 5, 6],
+        "visible cells lead in grid order; cold tabs keep their relative order"
+    );
+    assert_eq!(queue.len(), queued.len());
+    assert!(queue.iter().all(|idx| queued.contains(idx)));
+
+    // Already the queue prefix: no reorder, no per-frame queue churn.
+    let before = queue.clone();
+    assert_eq!(
+        promote_visible_deferred_chart_loads(&mut queue, &queued, [0, 7, 8, 9], 4),
+        0
+    );
+    assert_eq!(queue, before);
+
+    // Being inside the scan window isn't enough: if all four leading
+    // results are ready, cold tabs must not take both heavy-sync finalize slots.
+    let mut queue: std::collections::VecDeque<usize> = (0..6).collect();
+    let queued: HashSet<usize> = queue.iter().copied().collect();
+    let (finalize_cap, scan_window, _) = deferred_chart_pass_caps(true, false);
+    promote_visible_deferred_chart_loads(&mut queue, &queued, [3, 2], scan_window);
+    assert!(
+        queue.iter().take(finalize_cap).copied().eq([3, 2]),
+        "the focused and visible charts must get the first finalize slots, got {queue:?}"
+    );
+    assert!(queue.iter().copied().eq([3, 2, 0, 1, 4, 5]));
+
+    // Bounded by the scan window: only the first `window` queued visible cells.
+    let mut queue: std::collections::VecDeque<usize> = (0..12).collect();
+    let queued: HashSet<usize> = queue.iter().copied().collect();
+    let moved = promote_visible_deferred_chart_loads(&mut queue, &queued, [11, 10, 9, 8, 7, 6], 4);
+    assert_eq!(moved, 4);
+    assert_eq!(
+        queue.iter().copied().collect::<Vec<_>>(),
+        vec![11, 10, 9, 8, 0, 1, 2, 3, 4, 5, 6, 7]
+    );
+
+    // Nothing visible is queued: untouched.
+    let mut queue: std::collections::VecDeque<usize> = (0..6).collect();
+    let queued: HashSet<usize> = queue.iter().copied().collect();
+    assert_eq!(
+        promote_visible_deferred_chart_loads(&mut queue, &queued, [20, 21], 4),
+        0
+    );
+    assert_eq!(
+        queue.iter().copied().collect::<Vec<_>>(),
+        vec![0, 1, 2, 3, 4, 5]
+    );
+}
