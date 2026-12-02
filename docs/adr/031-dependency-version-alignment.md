@@ -1214,3 +1214,56 @@ precision, civil-date serialization, and chart-label regressions in addition
 to the market-session and cache suites. Use disposable profiles for tests:
 live brokers, credentials and the user's stored state are not verification
 fixtures. Record exact executions and limits in the refresh commit.
+
+## 2026-12-02 workspace dependency refresh
+
+The [2026-12-02 inventory](../dependency-inventory-2026-12-02.csv) checks
+509 upstream names against the crates.io sparse index: 503 resolved, four
+declared only by the excluded vendor manifest, and two dropped from the lock.
+It covers all 162 dependency declarations in the root, six workspace members
+and vendor manifest, including optional, build, dev and target scopes. Fifty
+existing crate names changed selected versions; `fearless_simd_macros` entered
+via `fearless_simd 1.3.0` in the GUI stack.
+
+Use egui/eframe/egui_extras 0.38.0, egui_plot 0.39.0 and egui_commonmark
+0.27.0 together. The verified eframe 0.38.0 archive has SHA-256
+`3b97e2e4b2c3b6322927d71869d13046eccaf0e7c8dd6f41da503a4d5aca5278`.
+The [local watchdog](../../vendor/eframe/README.md) still runs logic-only
+ticks during redraw starvation. The rebase keeps upstream's event-loop
+context for overdue passes and its Windows touchpad timer dispatch. The GPU
+stack stays on wgpu 30.0.2; browser links, clipboard, default fonts, Wayland
+and X11 stay explicitly enabled. Screenshot export uses the new `ColorImage`
+accessors and keeps its bounded callback handoff and off-thread WebP encoding.
+The refresh also moves Hyper to 1.13.0,
+rustls to 0.23.47, the D-Bus keyring store to 1.1.0 and the bundled zstd
+encoder to 1.6.0 without enabling new workspace dependency features.
+
+| Whole-lockfile metric, including target support | Before | After |
+|---|---:|---:|
+| Packages | 549 | 546 |
+| Unique names | 510 | 509 |
+| Duplicate version families | 36 | 35 |
+| Extra versions | 39 | 37 |
+| Source splits | 0 | 0 |
+
+- `ahash 0.8.15` admits `getrandom >=0.3.1, <0.5` and resolves to the already
+  shared 0.4.3. It removes the 0.3.4 copy, `r-efi 5.3.0`, and the older line's
+  `wasip2` and `wit-bindgen` packages. `getrandom 0.2.17` still belongs to
+  `ring 0.17.14` in the lockfile. Remove the two stale `cargo-deny` exceptions.
+- A blanket update introduces `windows-sys 0.59.0` for `rustix 0.38.44`.
+  Resolve that edge to the already-required 0.52.0 with a precise update.
+  Keep the workspace Windows power-status binding on 0.61.2, shared with
+  eframe, tokio and rfd. A move to 0.101.0 would add separate `windows-sys`
+  and `windows-link` lines without removing the 0.52 or 0.61 requirements.
+- Locked all-feature metadata matches the full lockfile. For each of the
+  105 versions below the latest stable in the index, the inventory names
+  its exact resolved parent requirements. None admits a higher non-yanked
+  stable release under those same requirements. The 35 duplicate families
+  need their respective version counts even if the same upstream parent
+  requirements are redistributed across their published stable releases;
+  each count has a disjoint-requirement witness or a minimum-cover check.
+  Do not downgrade, remove platform support or add a fork for a smaller count.
+
+See [ADR-088](088-dependency-audit-and-rustsec-advisory-closure.md) for the
+advisory and duplicate-policy checks. Verification of the delivered binary
+and test matrix is recorded in the refresh commit.

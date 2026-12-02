@@ -97,8 +97,8 @@ mod tests {
         callback.complete(image.clone());
         let received = capture.take().expect("capture must deliver its pixels");
         assert!(Arc::ptr_eq(&received, &image));
-        assert_eq!(received.size, [2, 1]);
-        assert_eq!(received.pixels[1].to_array(), [20, 30, 40, 255]);
+        assert_eq!(received.resolution(), [2, 1]);
+        assert_eq!(received.pixels()[1].to_array(), [20, 30, 40, 255]);
         assert!(capture.take().is_none());
         let next = arm(&mut capture, &ctx);
         next.complete(image.clone());

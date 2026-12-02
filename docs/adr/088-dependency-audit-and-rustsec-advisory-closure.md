@@ -479,3 +479,19 @@ no direct, transitive or target-specific Chrono package. `deny.toml` bars
 its return. The RustSec ignore list stays empty: the advisory is closed by
 removal rather than acceptance. Run `cargo-audit audit --deny warnings` and
 `cargo-deny --locked check advisories` against the delivered lockfile.
+
+## 2026-12-02 advisory re-audit
+
+`cargo-audit 0.23.0` scanned the 546-package lockfile with `--deny warnings`
+against 1,596 advisories at RustSec database revision
+`9f3c50ad6a9b0dd1c74c5a15e16df52c7e29604c`. The audit reported no advisories,
+warnings or index lookup errors. The baseline also had no advisory findings;
+this refresh does not claim to close a vulnerability. `cargo-deny 0.22.2`
+passed the locked, all-feature advisories, bans and sources checks against
+the same database revision. The advisory ignore list remains empty and the
+Chrono ban stays in place.
+
+Removing `getrandom 0.3.4` and `r-efi 5.3.0` also removes their exact
+duplicate exemptions. Remaining exceptions still bind specific versions and
+upstream owners. [ADR-031](031-dependency-version-alignment.md) records the
+complete scope, resolver decisions and upstream blockers.

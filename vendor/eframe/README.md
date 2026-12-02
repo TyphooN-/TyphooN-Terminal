@@ -1,6 +1,6 @@
 # eframe: the [`egui`](https://github.com/emilk/egui) framework
 
-> **TyphooN-Terminal local patch** (vendored copy of eframe 0.37.0, wired via
+> **TyphooN-Terminal local patch** (vendored copy of eframe 0.38.0, wired via
 > `[patch.crates-io]` in the workspace `Cargo.toml`):
 >
 > **Redraw-starvation watchdog** — Wayland compositors withhold frame
@@ -25,7 +25,9 @@
 > The former local `background_tick: bool` parameter is expressed as
 > upstream's `PassMode::LogicOnly`, and the logic-only `show_ui` gate is now
 > upstream code. Both mechanisms coexist; in the starved state only the
-> watchdog drives logic-only ticks.
+> watchdog drives logic-only ticks. The 0.38.0 rebase keeps the upstream event
+> loop context active during these passes, including when an app asks for an
+> immediate viewport.
 >
 > Files touched: `src/native/run.rs`, `src/native/winit_integration.rs`,
 > `src/native/wgpu_integration.rs`, `src/native/glow_integration.rs` — all

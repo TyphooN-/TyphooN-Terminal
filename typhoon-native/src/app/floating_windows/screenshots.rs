@@ -32,7 +32,7 @@ impl TyphooNApp {
             // Convert pixels and encode lossless WebP off the render thread.
             self.rt_handle.spawn_blocking(move || {
                 let rgba: Vec<u8> = image
-                    .pixels
+                    .pixels()
                     .iter()
                     .flat_map(|c| [c.r(), c.g(), c.b(), c.a()])
                     .collect();
