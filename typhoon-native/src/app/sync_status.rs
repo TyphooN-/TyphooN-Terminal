@@ -715,6 +715,16 @@ impl<'a> PreparedBarSyncEquitySymbols<'a> {
         }
     }
 
+    fn merged(&self, timeframe: &str) -> &[String] {
+        // Neither assist lane fetches M1/M5. Use both native lanes rather than
+        // dropping iapi demand whenever there are WS tokens to sweep.
+        if matches!(timeframe, "1Min" | "5Min") {
+            self.native(timeframe)
+        } else {
+            self.broad(timeframe)
+        }
+    }
+
     fn broad(&self, timeframe: &str) -> &[String] {
         if (kraken_equity_full_universe_timeframe(timeframe)
             || kraken_equity_broad_fallback_timeframe(timeframe))
@@ -926,9 +936,6 @@ impl BarSyncInputs {
         if self.timeframes.is_empty() {
             return;
         }
-        if self.catalog_symbols.is_empty() && self.demand_symbols.is_empty() {
-            return;
-        }
         let now_ms = ::time::OffsetDateTime::now_utc().unix_millis();
 
         for raw_tf in &self.timeframes {
@@ -938,8 +945,7 @@ impl BarSyncInputs {
             if !self.kraken_equities_merged_source_supported(tf) {
                 continue;
             }
-            let (symbols, symbols_are_normalized) =
-                self.kraken_equities_merged_symbols_for_timeframe(prepared_equity_symbols, tf);
+            let symbols = prepared_equity_symbols.merged(tf);
             if symbols.is_empty() {
                 continue;
             }
@@ -947,20 +953,7 @@ impl BarSyncInputs {
             let mut stale = 0u64;
             let mut empty = 0u64;
             let mut unreachable = 0u64;
-            for symbol in symbols.iter() {
-                let normalized_symbol;
-                let symbol = if symbols_are_normalized {
-                    symbol.as_str()
-                } else {
-                    normalized_symbol = normalize_market_data_symbol(symbol)
-                        .replace('/', "")
-                        .trim_end_matches(".EQ")
-                        .to_ascii_uppercase();
-                    normalized_symbol.as_str()
-                };
-                if symbol.is_empty() {
-                    continue;
-                }
+            for symbol in symbols {
                 let status = self.kraken_equities_merged_symbol_status(
                     symbol,
                     tf,
@@ -1001,25 +994,6 @@ impl BarSyncInputs {
                 pct_healthy,
             });
         }
-    }
-
-    fn kraken_equities_merged_symbols_for_timeframe<'a>(
-        &'a self,
-        prepared_equity_symbols: &'a PreparedBarSyncEquitySymbols<'_>,
-        tf: &str,
-    ) -> (&'a [String], bool) {
-        // Full-catalog M1/M5 is not reachable today: Alpaca assist is disabled
-        // for those rows, Yahoo assist is unsupported, and native Kraken WS only
-        // exists for tokenized xStocks. Keep the Merged denominator honest so
-        // Sync Status does not show a permanent 1% red row and tempt the
-        // scheduler into wasting assist-provider RPM on ignored low-TF rows.
-        if matches!(tf, "1Min" | "5Min") {
-            if !self.ws_sweep_symbols.is_empty() {
-                return (&self.ws_sweep_symbols, false);
-            }
-            return (&self.demand_symbols, false);
-        }
-        (prepared_equity_symbols.broad(tf), true)
     }
 
     fn kraken_equities_merged_source_supported(&self, tf: &str) -> bool {
@@ -1120,11 +1094,9 @@ impl BarSyncInputs {
         }
         if saw_stale {
             MergedSyncStatus::Stale
-        // `supported_sources == 0` means no enabled lane serves this (symbol, tf)
-        // at all (e.g. 15Min-4Hour with Alpaca assist off: Kraken WS is not a
-        // reachability source there and Yahoo is 1Day+). That is unreachable, not
-        // an actionable empty — charging it to the reachable % is the same lie the
-        // tombstone overlay exists to prevent.
+        // Zero supported sources means the cell is unreachable even without a
+        // tombstone. For example, a catalog-only 15Min symbol outside iapi demand
+        // and the WS sweep has no eligible source when Alpaca assist is off.
         } else if tombstoned_sources == supported_sources {
             MergedSyncStatus::Unreachable
         } else {
@@ -1295,22 +1267,17 @@ mod tests {
     }
 
     #[test]
-    fn kraken_equity_ws_mid_timeframes_remain_native_health_rows() {
+    fn kraken_equity_coverage_keeps_both_native_lanes() {
         let now_s = ::time::OffsetDateTime::now_utc().unix_timestamp();
-        let detailed_stats = vec![
-            ("kraken-equities:AAPL:15Min".to_string(), 42, now_s),
-            ("kraken-equities:AAPL:4Hour".to_string(), 7, now_s),
-        ];
-        let bar_ts_cache = std::collections::HashMap::from([
-            (
-                "kraken-equities:AAPL:15Min".to_string(),
-                (0, now_s * 1000, 0),
-            ),
-            (
-                "kraken-equities:AAPL:4Hour".to_string(),
-                (0, now_s * 1000, 0),
-            ),
-        ]);
+        let timeframes = ["1Min", "5Min", "15Min", "4Hour"];
+        let detailed_stats: Vec<_> = timeframes
+            .iter()
+            .map(|tf| (format!("kraken-equities:AAPL:{tf}"), 42, now_s))
+            .collect();
+        let bar_ts_cache = detailed_stats
+            .iter()
+            .map(|(key, _, _)| (key.clone(), (0, now_s * 1000, 0)))
+            .collect();
         let result = BarSyncInputs {
             detailed_stats,
             bar_ts_cache,
@@ -1321,7 +1288,7 @@ mod tests {
             ws_sweep_symbols: vec!["AAPL.EQ".to_string(), "MSFT".to_string()],
             spot_symbols: Vec::new(),
             futures_symbols: Vec::new(),
-            timeframes: vec!["15Min".to_string(), "4Hour".to_string()],
+            timeframes: timeframes.map(String::from).to_vec(),
             backfill_alpaca_kraken_equities_enabled: false,
             backfill_yahoo_chart_enabled: false,
             kraken_ws_fresh_until: std::collections::HashMap::new(),
@@ -1333,7 +1300,7 @@ mod tests {
         }
         .compute();
 
-        for timeframe in ["15Min", "4Hour"] {
+        for timeframe in timeframes {
             let row = result
                 .rows
                 .iter()
@@ -1345,6 +1312,16 @@ mod tests {
             assert_eq!(row.empty, 2, "{row:?}");
             assert_eq!(row.healthy, 1, "{row:?}");
             assert!(row.note.is_none(), "{row:?}");
+        }
+        for timeframe in ["1Min", "5Min"] {
+            let row = result
+                .rows
+                .iter()
+                .find(|row| row.broker == "Merged" && row.tf == timeframe)
+                .expect("enabled low-timeframe Merged row");
+            assert_eq!(row.total, 3, "{row:?}");
+            assert_eq!(row.empty, 2, "{row:?}");
+            assert_eq!(row.healthy, 1, "{row:?}");
         }
     }
 
@@ -1888,15 +1865,16 @@ mod tests {
         assert!(prepared.catalog.get().is_none());
         assert!(prepared.demand.get().is_none());
 
+        let expected_demand = ["ARRAY".to_string()];
         for timeframe in [
             "1Min", "5Min", "15Min", "30Min", "1Hour", "4Hour", "1Day", "1Week", "1Month",
         ] {
-            assert_eq!(
-                prepared.native(timeframe),
-                super::super::market_data_sync::kraken_equity_native_symbols_for_timeframe(
-                    &catalog, &demand, timeframe,
-                )
-            );
+            let expected_native: &[String] = if timeframe == "1Month" {
+                &[]
+            } else {
+                &expected_demand
+            };
+            assert_eq!(prepared.native(timeframe), expected_native);
             assert_eq!(
                 prepared.broad(timeframe),
                 super::super::market_data_sync::kraken_equity_symbols_for_timeframe(

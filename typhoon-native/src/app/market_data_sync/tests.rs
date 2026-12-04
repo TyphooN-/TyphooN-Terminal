@@ -175,27 +175,6 @@ fn build_source_sync_state_maps_buckets_by_source_and_keeps_newest() {
 }
 
 #[test]
-fn kraken_equity_native_symbols_for_timeframe_is_demand_scoped() {
-    let catalog = vec!["TNDM.EQ".to_string(), "wok".to_string(), "TNDM".to_string()];
-    let demand = vec!["POM.EQ".to_string(), "array".to_string()];
-
-    // Native rows count only the demand set, regardless of catalog size, so
-    // the "Kraken Equities" status row can converge to ~100%.
-    for tf in ["15Min", "1Day", "1Week"] {
-        assert_eq!(
-            kraken_equity_native_symbols_for_timeframe(&catalog, &demand, tf),
-            vec!["ARRAY".to_string(), "POM".to_string()],
-            "{tf} native row should be demand-scoped"
-        );
-    }
-    assert!(kraken_equity_native_symbols_for_timeframe(&catalog, &demand, "1Month").is_empty());
-    assert_eq!(
-        kraken_equity_native_symbols_for_timeframe(&[], &demand, "1Day"),
-        vec!["ARRAY".to_string(), "POM".to_string()]
-    );
-}
-
-#[test]
 fn kraken_equity_symbols_for_timeframe_uses_catalog_for_all_supported_merged_timeframes() {
     let catalog = vec!["TNDM.EQ".to_string(), "wok".to_string(), "TNDM".to_string()];
     let demand = vec!["POM.EQ".to_string(), "array".to_string()];
@@ -260,14 +239,14 @@ fn kraken_equity_native_history_falls_back_to_demand_before_catalog_loads() {
 }
 
 #[test]
-fn kraken_equity_native_is_demand_scoped_while_assist_lanes_stay_catalog_broad() {
+fn kraken_equity_iapi_is_demand_scoped_while_assist_lanes_stay_catalog_broad() {
     let catalog = symbols(&["MSFT", "AAPL"]);
     let demand = symbols(&["WOK.EQ"]);
 
     assert_eq!(
-        kraken_equity_native_symbols_for_timeframe(&catalog, &demand, "1Day"),
+        kraken_equity_native_history_symbols(&catalog, &demand),
         symbols(&["WOK"]),
-        "native iapi/WS rows are demand-scoped depth, not catalog breadth"
+        "iapi repair is demand-scoped depth, not catalog breadth"
     );
     assert_eq!(
         kraken_equity_symbols_for_timeframe(&catalog, &demand, "1Month"),

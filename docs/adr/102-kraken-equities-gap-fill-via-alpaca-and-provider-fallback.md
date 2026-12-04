@@ -2,6 +2,10 @@
 
 **Status:** Accepted / partially implemented (updated 2026-07 — WS feed caps + O(1) quote dispatch + Kraken book checksum robustness added; see addenda) | **Date:** 2026-05-27
 
+[ADR-112](112-equities-bar-sync-demand-depth-vs-catalog-breadth.md) defines the
+current native-history scope; [ADR-128](128-sync-coverage-levers.md) defines the
+reachable coverage headline. This ADR owns the assist and provenance contract.
+
 ## Context
 
 Kraken Securities / xStocks chart coverage is broad but uneven across intraday
@@ -65,11 +69,11 @@ universe toggles:
   only held, charted, or watchlisted names, but it still follows Kraken's
   selected equity workset and must not trigger broad Alpaca-universe rotation.
 - `Yahoo Chart fallback` — unkeyed equity/ETF fallback stored under
-  `yahoo-chart:SYMBOL:TF`. Supports `1Min`, `5Min`, `15Min`, `30Min`, `1Hour`,
-  `1Day`, `1Week`, and `1Month`, subject to Yahoo's range limits and symbol
-  coverage. Dotted class-share symbols are requested using Yahoo's hyphen form
-  (`BH.A` -> `BH-A`), but provider 404s for unresolved/SPAC/unit symbols are
-  expected coverage gaps and are tombstoned rather than retried as app errors.
+  `yahoo-chart:SYMBOL:TF`. The assist lane fetches `1Day`, `1Week`, and `1Month`
+  only, subject to Yahoo's range limits and symbol coverage. Dotted class-share
+  symbols use Yahoo's hyphen form (`BH.A` -> `BH-A`). Provider 404s for
+  unresolved/SPAC/unit symbols are expected coverage gaps and are tombstoned
+  rather than retried as app errors.
 
 Alpaca fallback must also have an explicit **assist-only mode**. Connecting Alpaca
 for Kraken gap fill must not automatically enable the normal broad Alpaca
@@ -88,9 +92,9 @@ full Alpaca equity bar universe. Leave it off for Kraken-equities assist.
 For `kraken-equities:*` chart loads:
 
 1. Native Kraken equity/iapi bars remain authoritative when present and fresh.
-2. If an enabled timeframe from `1Min` through `4Hour` is empty, stale beyond the
-   configured threshold, or shallower than a compatible fallback provider,
-   enqueue fallback fetch for the mapped underlying ticker.
+2. If an enabled, provider-supported timeframe is empty, stale beyond the
+   configured threshold, or shallower than a compatible assist provider, enqueue
+   a fallback fetch for the mapped underlying ticker.
 3. Store fallback bars under separate source namespaces:
    - `alpaca:SYMBOL:TF`
    - `yahoo-chart:SYMBOL:TF`
@@ -123,31 +127,25 @@ Provider capabilities:
 - Alpaca may fetch all standard enabled timeframes through the existing Alpaca
   bar path, subject to Alpaca feed/rate-limit/depth constraints. In the current
   account/feed posture it should be treated as delayed, not true real-time.
-- Yahoo Chart may fetch all standard enabled timeframes, but Yahoo applies hard
-  history windows: `1Min` is freshness-only, `5Min`/`15Min`/`30Min` are limited
-  intraday history lanes, `1Hour` is a mid-depth lane, and daily/weekly/monthly
-  are the useful deep-history lanes. Yahoo may be fresher than Kraken/Alpaca for
-  some symbols, but it is not guaranteed real-time; compare latest bar timestamp
-  before using it as front-fill. Yahoo coverage is not the Kraken equities
-  catalog: many Kraken Securities symbols, especially SPAC/unit style tickers
-  such as `.U`, may return HTTP 404 from Yahoo and must be treated as provider
-  no-data.
-- Kraken equities should not fetch `M1`/`M5` from iapi unless Kraken exposes a
-  trustworthy lane for them. `M1`/`M5` chart usability should come from explicit
-  fallback providers with provenance and timestamp freshness checks.
+- Yahoo Chart is daily-and-up for equity assist. Shallow intraday windows and
+  rate limits made broad Yahoo intraday work ineffective. Yahoo coverage is not
+  the Kraken equities catalog: SPAC/unit-style tickers such as `.U` may return
+  HTTP 404 and must be treated as provider no-data.
+- Native Kraken `M1`/`M5` coverage comes from demand-scoped repair/live data and
+  bounded snapshots for WS-tokenized xStocks. The Alpaca and Yahoo assist lanes
+  do not schedule these cells.
 
 Implementation detail:
 
 - Prefer direct provider bars for timeframes the provider natively supports.
 - Materialize `4Hour` from `1Hour` bars by default when a provider lacks native
   `4Hour`; use `15Min` only if the aggregation code is session-aware and bounded.
-- Allow fallback for `M1`/`M5` only through explicit provider toggles, per-source
-  rate limits, no-data tombstones, and a freshness/depth comparison. These bars
-  are high-volume, tier-sensitive, and prone to false precision, so they must
-  stay out of native Kraken health totals.
-- Daily/weekly/monthly should continue to prefer native Kraken iapi and existing
-  high-timeframe sources, while retaining any older compatible fallback bars for
-  chart/research history depth.
+- Any future `M1`/`M5` assist must retain explicit provider toggles, per-source
+  rate limits, no-data tombstones, and freshness/depth comparison. Assisted bars
+  must not count as native Kraken coverage.
+- Prefer native daily and weekly bars where available. Construct native Kraken
+  monthly bars from daily data, while retaining compatible assist history in
+  its own namespace for chart/research depth.
 
 Merge selection rule: for each timestamp bucket, prefer native Kraken when
 present. Outside native Kraken's covered window, include the deepest older and
@@ -246,10 +244,8 @@ Provider-assist throughput policy:
   should not sit behind a large background batch, and single-symbol handling
   preserves the more careful incremental/backfill behavior used by active
   charts.
-- `1Month` remains single-symbol/fallback-provider specific until an explicit
-  monthly aggregation/provenance path exists. `1Min` and `5Min` remain demand
-  scoped by policy; do not batch-broaden them just because an endpoint accepts
-  the request.
+- `1Month` remains provider-specific. `1Min` and `5Min` are not assist batch
+  targets; do not broaden them just because an endpoint accepts the request.
 - Batch results still write the `alpaca:*` cache namespace and emit per-symbol
   settlement/no-data/retry events. A batch transport optimization must not blur
   provenance or hide symbol-level failures.
@@ -271,16 +267,14 @@ Required indicators:
   and is excluded from the auto-full-tilt native provider aggregate to avoid
   double-counting.
 - The denominator is timeframe-specific and must stay explicit:
-  - `1Day`, `1Week`, and `1Month` native Kraken rows use the full loaded
-    Kraken equities catalog. Missing catalog symbols appear as empty expected
-    rows so the window cannot claim full high-timeframe coverage while hundreds
-    of catalog symbols are absent.
-  - Native Kraken intraday rows remain demand-scoped unless/until iapi throughput
-    and endpoint behavior prove that broader native intraday is safe.
-  - Fallback provider rows use the full catalog for `15Min`, `30Min`, `1Hour`,
-    `4Hour`, `1Day`, `1Week`, and `1Month` when that provider supports the
-    timeframe. `1Min`/`5Min` stay demand/focus scoped until an explicit provider
-    proves broad low-timeframe coverage is viable.
+  - Native Kraken `1Min` through `1Week` expect iapi demand symbols, plus the
+    WS-tokenized sweep targets when broad Kraken sync and WebSocket OHLC are
+    enabled. The combined set is normalized and deduplicated. A token without
+    bars is pending; the reference catalog alone creates no native targets.
+    `1Month` is derived, not native.
+  - Assist targets use the full catalog for enabled provider intervals: `15Min`
+    and higher for Alpaca, `1Day` and higher for Yahoo. Merged `1Min`/`5Min`
+    use the same native target set rather than the entire reference catalog.
 - Native `kraken-equities:*` rows remain separate from fallback rows; `Merged`
   only answers “is this chart-usable from any allowed source?”
 - Chart status line shows the auto-resolved source, e.g. `Data: Auto → Kraken
@@ -342,21 +336,20 @@ Gap-fill work via Alpaca and other providers is now also subject to the three-ti
 - The demand set is separate and intentionally narrower: held `.EQ` balances,
   watchlist `.EQ` entries, open/visible Kraken-equity charts, and legacy
   xStock-looking Kraken symbols.
-- `schedule_kraken_equities_universe` uses the catalog set for native durable
-  high timeframes and for fallback/provider-assist `15Min`+. Demand/focus paths
-  may still queue lower-timeframe or native intraday fetches when a user opens a
-  chart or watches/holds a symbol.
-- Sync Status expected rows and `Merged` rows use the same timeframe policy, so
-  the visible denominator matches the scheduler contract.
+- `schedule_kraken_equities_universe` uses the demand set for native iapi repair
+  and the catalog for enabled provider-assist intervals. A separate paced WS
+  snapshot sweep backfills the WS-tokenized subset.
+- Sync Status uses the scheduler's per-provider scope for expected cells.
+  `Merged` combines applicable sources according to the timeframe rules above.
 
 ## Implementation status / reopen criteria (updated 2026-07)
 
-- The current implementation covers the native full-catalog denominator, Sync
-  Status separation, bounded-concurrent Yahoo Chart fetches, Alpaca multi-symbol
+- The current implementation covers separate native, catalog and merged Sync
+  Status views, bounded-concurrent Yahoo Chart fetches, Alpaca multi-symbol
   stock batches for broad non-focused assist work, Yahoo fallback fetchers,
   and assist-only controls (backfill_alpaca_kraken_equities_enabled + alpaca_full_bar_sync_enabled separation).
 - Alpaca/Kraken WS robustness (feed detection + adaptive caps, 406 handling, atomic CRC for Kraken book, diff sub/unsub, O(1) quote dispatch via bare-symbol maps) now provides live tick data into the same MTF/equity paths used by bar fallback.
-- Reopen this ADR for code work when adding a new fallback provider, provenance-span rendering, strategy/backtest policy hooks, or the full depth/freshness merge policy described above. Any future change must keep the invariant above: high-TF full catalog, intraday demand-scoped unless an explicit provider policy says otherwise.
+- Reopen this ADR for code work when adding a new fallback provider, provenance-span rendering, strategy/backtest policy hooks, or the full depth/freshness merge policy described above. Preserve ADR-112's split: iapi is demand-scoped, WS sweeps cover the tokenized subset, and provider assists own catalog breadth within their supported intervals.
 
 Historical implementation items that remain relevant as regression checks:
 
@@ -368,7 +361,7 @@ Historical implementation items that remain relevant as regression checks:
 4. Chart/research outputs must disclose fallback provenance when merged bars are
    used.
 5. Tests should cover mapping, merge precedence, provider tombstones, and the
-   high-TF catalog vs intraday demand denominator rule.
+   separation between expected native targets and reference-catalog coverage.
 
 ## Historical update 2026-06-08: full-catalog iapi experiment (reversed by ADR-112)
 
@@ -424,8 +417,7 @@ Resolved policy:
 Provider-gated questions:
 
 - Which additional provider should be the first dedicated front-fill lane for
-  `1Min` -> `4Hour` when both Kraken and Alpaca are delayed/gated? Yahoo Chart is
-  already available as an opportunistic lane, but it is not a contracted realtime
-  feed.
+  `1Min` -> `4Hour` when both Kraken and Alpaca are delayed/gated? The current
+  Yahoo Chart assist does not fill that intraday gap.
 - How visually loud should fallback spans be on charts? Too subtle hides risk;
   too loud makes charts unreadable.

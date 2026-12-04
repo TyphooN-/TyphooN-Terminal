@@ -64,7 +64,7 @@ impl TyphooNApp {
                             ui.label("Completed:");
                             ui.label(egui::RichText::new(completed.to_string()).color(UP));
                             ui.end_row();
-                            ui.label("Skipped (cached):");
+                            ui.label("Skipped (cached or ineligible):");
                             ui.label(egui::RichText::new(skipped.to_string()).color(AXIS_TEXT));
                             ui.end_row();
                         });

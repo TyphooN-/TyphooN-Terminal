@@ -35,6 +35,11 @@ pub fn supports_native_timeframe(timeframe: &str) -> bool {
     to_chart_resolution(timeframe).is_some()
 }
 
+/// Request all available trade-candle history for a native cache timeframe.
+pub fn full_history_target_bars(timeframe: &str) -> Option<u32> {
+    supports_native_timeframe(timeframe).then_some(u32::MAX)
+}
+
 fn to_chart_resolution(tf: &str) -> Option<&'static str> {
     match tf {
         "1Min" => Some("1m"),

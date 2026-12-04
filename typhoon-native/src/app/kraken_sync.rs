@@ -10,6 +10,7 @@
 
 use super::sync_workset::normalize_sync_timeframe_key;
 use super::{KRAKEN_SPOT_PROVIDER_WINDOW_BARS, kraken_spot_native_timeframe};
+use typhoon_engine::core::kraken_futures;
 
 pub(super) fn kraken_sync_target_bars(tf: &str) -> Option<u32> {
     let tf = normalize_sync_timeframe_key(tf)?;
@@ -26,7 +27,7 @@ pub(super) fn kraken_equities_sync_target_bars(tf: &str) -> Option<u32> {
 }
 
 pub(super) fn kraken_futures_sync_target_bars(tf: &str) -> Option<u32> {
-    normalize_sync_timeframe_key(tf).map(|_| u32::MAX)
+    kraken_futures::full_history_target_bars(normalize_sync_timeframe_key(tf)?)
 }
 
 #[cfg(test)]
@@ -59,9 +60,11 @@ mod tests {
     }
 
     #[test]
-    fn kraken_futures_targets_request_full_history() {
+    fn kraken_futures_targets_request_full_history_only_for_native_timeframes() {
         assert_eq!(kraken_futures_sync_target_bars("1Min"), Some(u32::MAX));
-        assert_eq!(kraken_futures_sync_target_bars("1Month"), Some(u32::MAX));
+        assert_eq!(kraken_futures_sync_target_bars("W1"), Some(u32::MAX));
+        assert!(kraken_futures_sync_target_bars("1Month").is_none());
+        assert!(kraken_futures_sync_target_bars("MN1").is_none());
         assert!(kraken_futures_sync_target_bars("bogus").is_none());
     }
 

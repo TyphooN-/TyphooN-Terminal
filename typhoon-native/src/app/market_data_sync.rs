@@ -496,25 +496,6 @@ where
     typhoon_chart_ui::cache_keys::normalize_kraken_equity_symbol_list(symbols)
 }
 
-#[cfg(test)]
-pub(super) fn kraken_equity_native_symbols_for_timeframe(
-    catalog_symbols: &[String],
-    demand_symbols: &[String],
-    timeframe: &str,
-) -> Vec<String> {
-    // Native Kraken-Equities (iapi/WS) is the demand-scoped DEPTH lane, so the
-    // Sync Status "Kraken Equities" row counts only held/charted/watchlisted
-    // symbols and can reach ~100% as they fill. The ~12k catalog's breadth lives
-    // in the Merged row (Alpaca/Yahoo history + merge), not the native provider
-    // row — counting 12k here would peg it near 0% forever.
-    let _ = catalog_symbols;
-    if kraken_equity_full_universe_timeframe(timeframe) {
-        normalize_kraken_equity_symbol_list(demand_symbols.iter())
-    } else {
-        Vec::new()
-    }
-}
-
 pub(super) fn kraken_equity_native_history_symbols(
     catalog_symbols: &[String],
     demand_symbols: &[String],

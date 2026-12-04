@@ -202,7 +202,7 @@ The implemented baseline is intentionally narrower than the full provider matrix
 
 - Alpaca remains the implemented user-key broker/data lane. The current settings split broad Alpaca universe sync from Kraken-equities assist, so connecting Alpaca for Kraken help does not automatically pull the full Alpaca asset universe.
 - Kraken-equities Sync Status shows native Kraken, fallback provider, and derived `Merged` rows separately. `Merged` is chart-usable coverage, not a cache source and not raw provider workload.
-- Provider fallback is opt-in and scheduler-bounded. Broad fallback starts at `15Min`+ where provider cost/depth is plausible; `1Min`/`5Min` stay demand/focus scoped until a provider proves broad low-timeframe viability.
+- Provider fallback is opt-in and scheduler-bounded. Alpaca assists catalog equities at `15Min` and higher; Yahoo Chart assists `1Day` and higher. Native `1Min`/`5Min` coverage is limited to Kraken demand and eligible WS snapshot targets, not the whole reference catalog ([ADR-112](112-equities-bar-sync-demand-depth-vs-catalog-breadth.md)).
 
 The rest of this ADR is retained as the provider-lane contract and evaluation map for future optional lanes. Do not treat every provider below as an active implementation item.
 

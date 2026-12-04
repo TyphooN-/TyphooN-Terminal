@@ -80,17 +80,17 @@ lane**, and assign each provider the job it is actually good at.
    (MN1→W1→D1→…→M1). This is intentional: research wants the high TFs complete
    first. Each provider's ladder descends independently; a slow lane must never
    gate a fast one.
-6. **M5/M1 across the catalog are recent-window, not deep.** Deep 1-minute ×
-   12k × years is ~10⁸+ bars / tens of GB, and Yahoo only serves ~7 days of
-   1-minute. Alpaca already defaults M1/M5 to fresh-only (`alpaca_sync_target_bars`
-   returns `None`). Deep intraday is reserved for the demand set.
+6. **M1/M5 breadth is limited to the WS-tokenized subset.** Snapshot sweeps
+   supply a recent window; deep intraday repair stays demand-scoped. Neither
+   Alpaca nor Yahoo schedules M1/M5 assist.
 7. **Sync Status separates native, assist, and merged coverage.** For native
    `1Min` through `1Week`, expected cells are the union of iapi demand symbols
    and the WS-tokenized subset when broad sync and the WS sweep are enabled.
    Uncached WS targets count as pending; a symbol served by both paths counts
    once. The full reference catalog is not a native-history target. Monthly
-   coverage is constructed from daily data. Assist and Merged retain their own
-   timeframe and catalog rules.
+   coverage is constructed from daily data. Merged `1Min`/`5Min` use the same
+   native union because no assist lane schedules them. Higher Merged rows and
+   the assist rows retain their own catalog and timeframe rules.
 
 ## Regression guards (do-not list)
 
@@ -110,21 +110,21 @@ These are the specific footguns that caused the 2026-06 regressions. Do not:
 ## Consequences
 
 - Demand symbols (what you trade/watch) retain foreground priority and iapi
-  depth repair. Native full-universe WS work advances strict high-timeframe-first
-  from `1Week` through `1Min` in bounded waves; `1Month` is derived from daily.
+  depth repair. WS work advances highest-timeframe-first across the tokenized
+  subset, from `1Week` through `1Min` in bounded waves; `1Month` is derived from daily.
   Alpaca/Yahoo continue to provide deep assist and merged breadth.
 - WS reconnect churn and the multi-second SQLite-contention UI stalls are
   removed (the 12k permanent-live subscription is gone).
-- Kraken-native catalog coverage is delivered by the snapshot sweep instead of
-  the (rate-limited, ineffective) iapi sweep.
+- Native coverage beyond the demand set comes from the WS snapshot sweep
+  rather than a full-catalog iapi sweep.
 - Research functions get broad, high-TF-complete data without a 12k-symbol
   request cliff.
 
 ## Status of implementation (2026-06-11)
 
 - **Done:** demand-scoped persistent WS live subscriptions + iapi depth repair;
-  full-universe native timeframe coverage is supplied by bounded WS snapshot
-  waves and reported separately from assist/merged rows.
+  bounded WS snapshot waves supply native coverage for the tokenized subset,
+  reported separately from assist/merged rows.
 - **Done:** Kraken WS OHLC snapshot sweep (rule 3). The app now schedules one
   bounded xStocks catalog batch at a time across enabled native timeframes,
   high-timeframe-first, requests

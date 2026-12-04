@@ -43,15 +43,13 @@ impl TyphooNApp {
     /// can deliver far more fresh bars per second than the paced REST endpoint.
     /// Do not narrow Spot to active/watchlist symbols: the product goal is a
     /// fully synced Kraken Spot dataset wherever Kraken exposes the pair on WS.
-    /// xStocks get the same treatment now: subscribe the full Kraken Equities
-    /// catalog on WS as the fastest fresh-bar source, while REST iapi remains
-    /// paced/demand-biased for deep history and Cloudflare safety. The writer
-    /// side gates cache persistence to closed bars and honors the configured
-    /// bar-cache zstd level so Settings is the single compression policy.
+    /// xStocks use demand-scoped live subscriptions and paced WS snapshot waves
+    /// for the WS-tokenized subset. REST iapi repairs demand history only. The
+    /// writer persists closed bars and honors the configured bar-cache zstd level.
     ///
     /// Idempotent and additive: already-streamed symbols are tracked so Kraken
-    /// AssetPairs can start Spot immediately, then full-catalog xStocks can be
-    /// added later without duplicating existing streamers.
+    /// AssetPairs can start Spot immediately, then demanded xStocks can be added
+    /// later without duplicating existing streamers.
     pub(super) fn maybe_start_kraken_ws_ohlc(&mut self) -> bool {
         if !self.kraken_enabled || !self.kraken_ws_ohlc_enabled {
             return false;

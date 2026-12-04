@@ -30,9 +30,12 @@ The broker sync scheduler is rotating-window and high-timeframe-first for broad 
    timeframe, while returned batch size and in-flight work remain bounded.
    Match the workset to dispatch eligibility before taking a slot. Kraken Spot
    and Futures schedule native `1Week` through `1Min`, not `1Month`; a constructed
-   timeframe would otherwise stay Missing and block the entire descent. Kraken
-   Futures also rejects non-Futures symbols from the shared focus set before
-   selection so opening an equity chart cannot strand a Futures batch.
+   timeframe would otherwise stay Missing and block the entire descent. Manual
+   `BARDATA` uses the same timeframe eligibility when checking for missing bars.
+   Both broker workers settle non-native requests without fetching or writing a
+   native cache row. Kraken Futures also rejects non-Futures symbols from the
+   shared focus set before selection so opening an equity chart cannot strand a
+   Futures batch.
 3. Select work by bucket in this order: `Missing`, `Stale`, `Backfill`.
 4. Skip any `(symbol, timeframe)` whose normalized pending key already exists.
 5. Alpaca retry-queue entries are also scheduler exclusions. Retry dispatch owns

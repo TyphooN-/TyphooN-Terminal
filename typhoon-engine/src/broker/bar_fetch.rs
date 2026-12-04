@@ -113,10 +113,6 @@ fn kraken_sync_target_bars(tf: &str) -> Option<u32> {
     kraken_spot_native_timeframe(tf).then_some(KRAKEN_SPOT_PROVIDER_WINDOW_BARS)
 }
 
-fn kraken_futures_sync_target_bars(tf: &str) -> Option<u32> {
-    normalize_sync_timeframe_key(tf).map(|_| u32::MAX)
-}
-
 fn alpaca_batch_missing_symbol_retry_reason(
     outcome: crate::broker::alpaca::FetchOutcome,
 ) -> Option<&'static str> {
@@ -672,6 +668,17 @@ pub async fn run_kraken_fetch_task(
     let timeframe = normalize_sync_timeframe_key(&timeframe)
         .unwrap_or(timeframe.as_str())
         .to_string();
+    let Some(target_bars) = kraken_sync_target_bars(&timeframe) else {
+        let _ = broker_msg_tx.send(BrokerMsg::Error(format!(
+            "Kraken Spot {symbol} {timeframe}: not a native backfill timeframe"
+        )));
+        let _ = broker_msg_tx.send(BrokerMsg::KrakenFetchSettled {
+            symbol,
+            timeframe,
+            success: false,
+        });
+        return;
+    };
     let cache_key = format!("kraken:{symbol}:{timeframe}");
     let cache_handle = shared_cache.read().ok().and_then(|g| g.clone());
     let incremental = cache_handle
@@ -682,11 +689,8 @@ pub async fn run_kraken_fetch_task(
         .map(|(_, count)| *count as i64)
         .unwrap_or(0);
     let mut after_ts = incremental.as_ref().map(|(ts, _)| ts.clone());
-    let needs_backfill = should_request_full_backfill(
-        backfill_already_complete,
-        kraken_sync_target_bars(&timeframe),
-        cached_count,
-    );
+    let needs_backfill =
+        should_request_full_backfill(backfill_already_complete, Some(target_bars), cached_count);
 
     if needs_backfill {
         after_ts = None;
@@ -697,8 +701,7 @@ pub async fn run_kraken_fetch_task(
         .and_then(|ts| parse_rfc3339(ts).ok())
         .map(|dt| dt.to_offset(::time::UtcOffset::UTC).unix_millis())
         .unwrap_or_else(|| {
-            let target = kraken_sync_target_bars(&timeframe)
-                .unwrap_or(KRAKEN_SPOT_PROVIDER_WINDOW_BARS) as i64;
+            let target = i64::from(target_bars);
             let headroom = (target / 10).max(24);
             let period_s = sync_timeframe_period_secs(&timeframe).unwrap_or(60);
             now_ms.saturating_sub(
@@ -747,16 +750,12 @@ pub async fn run_kraken_fetch_task(
                 .await
                 {
                     Ok(count) if count > 0 => {
-                        if after_ts.is_none()
-                            && kraken_sync_target_bars(&timeframe)
-                                .is_some_and(|target| count < target as usize)
-                        {
+                        if after_ts.is_none() && count < target_bars as usize {
                             let _ = broker_msg_tx.send(BrokerMsg::KrakenBackfillComplete {
                                 symbol: symbol.clone(),
                                 timeframe: timeframe.clone(),
                                 bar_count: count,
-                                target_bars: kraken_sync_target_bars(&timeframe).unwrap_or(0)
-                                    as usize,
+                                target_bars: target_bars as usize,
                             });
                         }
                         let _ = broker_msg_tx.send(BrokerMsg::BarsFetched {
@@ -822,6 +821,13 @@ pub async fn run_kraken_futures_fetch_task(
     let timeframe = normalize_sync_timeframe_key(&timeframe)
         .unwrap_or(timeframe.as_str())
         .to_string();
+    let Some(target_bars) = crate::core::kraken_futures::full_history_target_bars(&timeframe) else {
+        let _ = broker_msg_tx.send(BrokerMsg::Error(format!(
+            "Kraken Futures {symbol} {timeframe}: not a native backfill timeframe"
+        )));
+        let _ = broker_msg_tx.send(BrokerMsg::KrakenFuturesFetchSettled { symbol, timeframe });
+        return;
+    };
     let cache_key = format!("kraken-futures:{symbol}:{timeframe}");
     let cache_handle = shared_cache.read().ok().and_then(|g| g.clone());
     let incremental = cache_handle
@@ -832,11 +838,8 @@ pub async fn run_kraken_futures_fetch_task(
         .map(|(_, count)| *count as i64)
         .unwrap_or(0);
     let mut after_ts = incremental.as_ref().map(|(ts, _)| ts.clone());
-    let needs_backfill = should_request_full_backfill(
-        backfill_already_complete,
-        kraken_futures_sync_target_bars(&timeframe),
-        cached_count,
-    );
+    let needs_backfill =
+        should_request_full_backfill(backfill_already_complete, Some(target_bars), cached_count);
 
     if needs_backfill {
         after_ts = None;
@@ -952,7 +955,7 @@ mod tests {
         assert!(source_derives_higher_tfs("alpaca"));
         assert!(source_derives_higher_tfs("yahoo-chart"));
         assert!(source_derives_higher_tfs("kraken-equities"));
-        // Native crypto lanes already return every timeframe — never derived.
+        // Crypto monthly bars are constructed for charts, not written as native cache rows.
         assert!(!source_derives_higher_tfs("kraken"));
         assert!(!source_derives_higher_tfs("kraken-futures"));
     }

@@ -1,4 +1,5 @@
 use super::super::*;
+use typhoon_engine::core::kraken_futures;
 
 impl TyphooNApp {
     pub(super) fn handle_market_data_command(&mut self, cmd_upper: &str) -> bool {
@@ -94,19 +95,25 @@ impl TyphooNApp {
                         let is_crypto = crypto_bases
                             .iter()
                             .any(|b| su.starts_with(b) && su.ends_with("USD"));
-                        let is_kraken_futures =
-                            typhoon_engine::core::kraken_futures::is_futures_symbol(&su);
+                        let is_kraken_futures = kraken_futures::is_futures_symbol(&su);
 
-                        // Find which TFs are missing for this symbol
+                        // A constructed monthly bar is not missing native work.
                         let missing_tfs: Vec<String> = all_tfs
                             .iter()
+                            .filter(|tf| {
+                                if is_kraken_futures {
+                                    kraken_futures::supports_native_timeframe(tf)
+                                } else {
+                                    !is_crypto || kraken_spot_native_timeframe(tf)
+                                }
+                            })
                             .filter(|tf| !cached_keys.contains(&format!("{}:{}", su, tf)))
                             .cloned()
                             .collect();
 
                         if missing_tfs.is_empty() {
                             skipped_count += 1;
-                            continue; // fully cached, skip entirely
+                            continue;
                         }
 
                         if is_kraken_futures {
@@ -150,7 +157,7 @@ impl TyphooNApp {
                     for line in [
                         format!("BARDATA: total symbols: {}", symbols.len()),
                         format!("BARDATA: queued for download: {}", fetched_count),
-                        format!("BARDATA: already cached (skipped): {}", skipped_count),
+                        format!("BARDATA: skipped (cached or ineligible): {}", skipped_count),
                         format!(
                             "BARDATA: uncached priority symbols: {}",
                             uncached_syms.len()
