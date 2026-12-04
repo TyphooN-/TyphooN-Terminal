@@ -19,8 +19,8 @@ TyphooN Terminal can sync large active broker universes: Alpaca equities, Kraken
 
 The broker sync scheduler is rotating-window and high-timeframe-first for broad automated Kraken and Alpaca work.
 
-1. Build candidate work from a bounded flattened ring of `(timeframe, symbol)` slots:
-   - `1Month` across all symbols,
+1. Walk rotating windows of `(timeframe, symbol)` slots:
+   - `1Month` across eligible symbols in lanes that schedule it,
    - then `1Week`,
    - then `1Day`,
    - continuing down to `1Min`.
@@ -28,17 +28,24 @@ The broker sync scheduler is rotating-window and high-timeframe-first for broad 
    pending/tombstone indexes. Strict broad equity coverage may advance through
    successive windows to locate actionable work at the highest incomplete
    timeframe, while returned batch size and in-flight work remain bounded.
+   Match the workset to dispatch eligibility before taking a slot. Kraken Spot
+   and Futures schedule native `1Week` through `1Min`, not `1Month`; a constructed
+   timeframe would otherwise stay Missing and block the entire descent. Kraken
+   Futures also rejects non-Futures symbols from the shared focus set before
+   selection so opening an equity chart cannot strand a Futures batch.
 3. Select work by bucket in this order: `Missing`, `Stale`, `Backfill`.
 4. Skip any `(symbol, timeframe)` whose normalized pending key already exists.
 5. Alpaca retry-queue entries are also scheduler exclusions. Retry dispatch owns
    those keys until their backoff expires, preventing rate-limited partial
    results from being immediately requeued by the broad scheduler.
 6. Use persisted no-data and backfill-complete markers to avoid repeating known unproductive backfills.
-   Alpaca has app-side persisted no-data tombstones; Kraken, Kraken Futures,
-   and Kraken lanes primarily use generic broker-unresolvable markers plus
-   persisted backfill-complete markers. Backfill-complete markers are stored
-   under `{broker}:backfill_complete_pairs` and suppress repeat `Backfill`
-   scheduling while still allowing Missing/Stale freshness sync.
+   Alpaca has app-side persisted no-data tombstones. A new tombstone cannot
+   override a backfill-complete mark or non-empty cached sync state, including
+   derived rows. Reconciliation still removes old conflicts and covers writes
+   that have not yet landed in the snapshot. Kraken uses broker-unresolvable
+   and provider-specific backfill-complete bookkeeping. Backfill-complete
+   markers are stored under `{broker}:backfill_complete_pairs` and suppress
+   repeat `Backfill` scheduling while still allowing Missing/Stale freshness sync.
    Persisted broker-unresolvable markers are kept in per-broker `HashSet`
    indexes (`broker -> SYMBOL:TF`) so each candidate suppression check is an
    O(1) membership lookup and the scheduler no longer rebuilds filtered
@@ -57,7 +64,8 @@ The broker sync scheduler is rotating-window and high-timeframe-first for broad 
 
 ## Consequences
 
-- Large universes do not require an O(symbols * timeframes) pass per refill; every broad broker path has an explicit scan budget.
+- Scan windows and queued batches are bounded. Strict high-timeframe-first
+  selection can still walk successive windows when a tier has no actionable work.
 - Deprecated broker lanes were removed from master; the active rotating selectors are Kraken and Alpaca.
 - Sync budgets live in `typhoon-native/src/app/sync_config.rs`; shared Kraken permit constants moved down to `typhoon_engine::broker::sync_config` for broker-runtime reuse.
 - Async broker fetch workers now live in `typhoon_engine::broker::bar_fetch` and are routed by `typhoon-broker-runtime`, keeping network-response parsing and task dispatch out of the native app-shell integration file.
@@ -71,9 +79,9 @@ The broker sync scheduler is rotating-window and high-timeframe-first for broad 
 Use targeted tests before wider checks:
 
 ```bash
-cargo test -p typhoon-native app::alpaca_sync::tests::select_alpaca_sync_workset_rotating_walks_all_symbols_mn1_before_lower_timeframes
-cargo test -p typhoon-native app::alpaca_sync::tests::select_alpaca_sync_workset_rotating_skips_pending_without_advancing_priority
-cargo test -p typhoon-native app::alpaca_sync::tests::merge_recent_sync_overrides_preserves_settled_fetch_across_bg_rev_rebuild
+cargo test -p typhoon-native app::sync_workset::tests::select_alpaca_sync_workset_rotating
+cargo test -p typhoon-native app::market_data_sync::tests::kraken_futures_
+cargo test -p typhoon-native app::trade_ops::tests::alpaca_no_data_cannot_override_cached_bars_without_a_backfill_mark
 ```
 
 Then run:

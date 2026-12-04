@@ -57,7 +57,12 @@ Kraken has three separate public bar lanes with different performance contracts:
 
 - **Spot REST + WS:** Spot uses the full public `AssetPairs` catalog subject to the global crypto/fiat quote filters. New sessions default to USD and USD stablecoin quotes (`USD`, `USDT`, `USDC`, `USDG`) instead of scraping every fiat-quoted crypto market. REST OHLC remains the cold-start/recent-window source and is paced at the engine boundary to Kraken's documented public level: about one request per second process-wide and per pair, with 5s -> 60s cooldown on rate-limit responses. The optional/recommended Spot OHLC WebSocket lane streams the full WS-mappable Spot catalog on every WS-served interval; it is not narrowed to open charts/watchlist/positions. WS writes are coalesced until bar close, flushed off the egui frame thread, and persisted through `merge_bars_fast` at the configured zstd level. See ADR-089 and ADR-099.
 - **Kraken Securities / xStocks iapi:** Securities bars use the separate `kraken-equities:*` namespace and the Kraken iapi AIMD limiter. iapi is a demand-depth repair lane for held, watched, and open-chart symbols across enabled timeframes; it does not sweep the ~13k catalog. Catalog breadth is supplied by bounded Kraken WS snapshot work plus Alpaca/Yahoo assist lanes and merged coverage. Provider-assist rows (`alpaca:*`, `yahoo-chart:*`) remain separate cache namespaces. Open-position quotes are a foreground safety lane, preferably updated by an enabled quote WebSocket and otherwise by the freshest bounded REST/iapi fallback. See ADR-101, ADR-102, ADR-103, and ADR-112.
-- **Kraken Futures:** Futures uses public instrument discovery and explicit `from`/`to` chart ranges under `kraken-futures:*`; first sync starts at the Futures historical floor, chunks forward until current, then marks backfill complete.
+- **Kraken Futures:** With Futures and Kraken full bar sync enabled, the public
+  scheduler works through enabled native intervals, weekly down to minute.
+  Discovery alone does not imply cached candles, and the Kraken account's
+  connection status is unrelated to this public API. Cold fetches start at the
+  historical floor and split any truncated `from`/`to` range before marking a
+  non-empty `kraken-futures:*` write complete (ADR-029/050/094).
 
 Direct Kraken requests spawn per-timeframe tasks where applicable, while the broad schedulers keep queue windows bounded with normalized pending/unresolvable/backfill-complete keys. SQLite/zstd cache merge and write work is offloaded with `spawn_blocking`, so network tasks stay responsive and active charts can reload on `BarsFetched` before the terminal `FetchSettled` releases scheduler slots.
 
@@ -79,6 +84,11 @@ Broad sync is memory-aware without changing universe semantics. The runtime read
 Alpaca and Kraken Futures no longer use arbitrary local target depths such as 10k, 50k, 7.5k, or 3.5k bars. If the provider supports full historical traversal, first sync and incomplete-cache backfill continue until provider exhaustion and then persist a backfill-complete marker with the actual stored count. Kraken Spot remains recent-window-only by API design; deeper equity history is supplied by the Yahoo corroborator where available (ADR-113).
 
 Alpaca rate-limit and no-data outcomes are owned by scheduler state instead of noisy user-facing logs: provider no-data becomes a tombstone, 429/rate-limit responses enqueue retries and pause broad/background Alpaca scheduling until the backoff expires, and successful writes clear the consecutive-rate-limit state. Sync Status shows the active Alpaca pause when present.
+
+Use `Available data` and its reachable-cell backlog for convergence checks
+(ADR-128); the raw percentages include provider-no-data. A populated Futures
+catalog with zero Futures completions warrants checking dispatch, while new
+bars going due and throttles can make a functioning lane's coverage fluctuate.
 
 ### Cache Format
 

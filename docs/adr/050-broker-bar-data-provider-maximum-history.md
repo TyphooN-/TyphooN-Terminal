@@ -37,10 +37,18 @@ Automated broker sync uses provider-maximum semantics:
 
 ### Kraken Futures
 
-- Kraken Futures chart candles support explicit `from`/`to` ranges.
-- First sync starts at the Kraken Futures historical floor (`2018-01-01`) and chunks forward to now.
+- The public [Kraken Futures Market Candles API](https://docs.kraken.com/api-reference/candles/market-candles)
+  takes `from`/`to` in epoch seconds and reports `more_candles` when the range is truncated.
+- First sync starts at the Kraken Futures historical floor (`2018-01-01`). Chunk
+  bounds are inclusive; each next range starts one second after the preceding
+  range ends. A truncated range is split and fetched in smaller ranges before it
+  can count as exhausted. Malformed responses and exhausted request guards fail
+  the fetch rather than publishing a partial history as complete.
 - The request guard is sized for full 1-minute history from that floor, not a shallow recent window.
-- Backfill-complete uses the actual returned count.
+- Backfill-complete is recorded only after a successful traversal and non-empty
+  cache write, using the actual stored count. Broad sync requests only native
+  `1Week` through `1Min` intervals; `1Month` is constructed, not a native target
+  (ADR-029).
 
 ### Kraken Spot / xStocks
 

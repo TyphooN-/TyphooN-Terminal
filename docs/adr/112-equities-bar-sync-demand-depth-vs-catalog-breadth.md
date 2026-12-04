@@ -49,9 +49,9 @@ lane**, and assign each provider the job it is actually good at.
 |---|---|---|---|
 | Live stream | Kraken WS OHLC | current/forming bar, freshness | **demand only** (held / open chart / watchlist) |
 | Native depth-repair | Kraken iapi (~6 req/s) | cold-start / gap repair of Kraken-native bars | **demand only** |
-| Native catalog history | Kraken WS OHLC **snapshot sweep** | Kraken-native recent-window history for the catalog | catalog, paced/rotating |
+| Native catalog history | Kraken WS OHLC **snapshot sweep** | Kraken-native recent-window history | WS-tokenized subset, paced/rotating |
 | Catalog breadth | Alpaca (multi-symbol batched) | deep history MN1→M15 across catalog | catalog |
-| Assist | Yahoo | recent intraday window + deep daily backup | catalog |
+| Assist | Yahoo | daily-and-higher history backup | catalog |
 | Merged | — | the chart/research-usable combined series | catalog (see ADR-113) |
 
 ### Rules
@@ -65,9 +65,9 @@ lane**, and assign each provider the job it is actually good at.
 3. **Kraken-native catalog history comes from a paced, rotating WS OHLC
    *snapshot sweep*** — subscribe a bounded batch *with* `snapshot=true`, drain
    the snapshot bars (they persist to `kraken-equities:*`), unsubscribe, advance
-   the cursor, rotate; high-timeframe-first. WS is bounded by
-   subscription-count-per-connection, **not** the Cloudflare 1015 wall that caps
-   iapi, so a bounded sweep covers the catalog in ~tens of minutes. Snapshot
+   the cursor, and rotate high-timeframe-first within the WS-tokenized subset.
+   The subscription-count limit, rather than the Cloudflare 1015 wall that caps
+   iapi, governs the sweep. Snapshot
    depth is a recent window per interval (deep on D1/W1, recent on intraday —
    which is full history for most short-listed xStocks). Building blocks already
    exist: `build_subscribe_frames_with_snapshot(.., true)` and
@@ -84,11 +84,13 @@ lane**, and assign each provider the job it is actually good at.
    12k × years is ~10⁸+ bars / tens of GB, and Yahoo only serves ~7 days of
    1-minute. Alpaca already defaults M1/M5 to fresh-only (`alpaca_sync_target_bars`
    returns `None`). Deep intraday is reserved for the demand set.
-7. **Sync Status separates native, assist, and merged coverage.** The native
-   full-universe denominator covers enabled native timeframes `1Min` through
-   `1Week`; native `1Month` is derived from daily data. iapi remains demand-only,
-   while bounded WS snapshot waves provide native catalog coverage. Assist and
-   Merged rows retain their own provider/full-catalog semantics.
+7. **Sync Status separates native, assist, and merged coverage.** For native
+   `1Min` through `1Week`, expected cells are the union of iapi demand symbols
+   and the WS-tokenized subset when broad sync and the WS sweep are enabled.
+   Uncached WS targets count as pending; a symbol served by both paths counts
+   once. The full reference catalog is not a native-history target. Monthly
+   coverage is constructed from daily data. Assist and Merged retain their own
+   timeframe and catalog rules.
 
 ## Regression guards (do-not list)
 

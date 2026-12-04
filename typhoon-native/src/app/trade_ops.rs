@@ -1,6 +1,10 @@
 use super::*;
 use crate::app::app_runtime_support::should_emit_alpaca_retry_dispatch_log;
 
+fn alpaca_no_data_contradicted(backfill_complete: bool, cached: Option<&SyncCacheState>) -> bool {
+    backfill_complete || cached.is_some_and(|state| state.bar_count > 0)
+}
+
 fn kraken_equity_quote_meta_candidates(symbol: &str) -> Vec<String> {
     let raw = symbol.trim();
     let mut colon_parts = raw.rsplit(':');
@@ -284,15 +288,14 @@ impl TyphooNApp {
         }
         let symbol = normalize_market_data_symbol(symbol).replace('/', "");
         let key = alpaca_fetch_key(&symbol, &timeframe);
-        // A cell that has already saturated the provider window is not a no-data
-        // cell: the deep-window probe returns no rows because nothing OLDER
-        // exists, not because Alpaca has nothing. Tombstoning it is a lie the
-        // scheduler then acts on (the tombstone is consulted before dispatch), so
-        // the cell freezes. Measured on this cache: 20,612 pairs carried both
-        // marks, every one with bars > 0 in its backfill entry and the tombstone
-        // written *after* the backfill completed — including names like A@1Day
-        // (1465/1465 bars). Refuse the tombstone and let the settled mark stand.
-        if self.alpaca_backfill_complete_pairs.contains_key(&key) {
+        // An empty probe is weaker evidence than a completed backfill or bars
+        // already in the sync snapshot. Derived rows can have bars without a
+        // backfill mark; do not re-tombstone them after every reconciliation.
+        if alpaca_no_data_contradicted(
+            self.alpaca_backfill_complete_pairs.contains_key(&key),
+            self.cached_alpaca_sync_state
+                .get(&(symbol.clone(), timeframe.clone())),
+        ) {
             return false;
         }
         let entry = AlpacaNoDataPair {
@@ -3378,11 +3381,25 @@ impl TyphooNApp {
 #[cfg(test)]
 mod tests {
     use super::{
-        compact_order_controls_available, kraken_equity_quote_meta_candidates,
-        obsolete_nonspot_low_timeframe, order_cmd_for_account, stale_provider_no_data_mark,
+        SyncCacheState, alpaca_no_data_contradicted, compact_order_controls_available,
+        kraken_equity_quote_meta_candidates, obsolete_nonspot_low_timeframe, order_cmd_for_account,
+        stale_provider_no_data_mark,
     };
     use crate::app::UnresolvablePair;
     use typhoon_engine::broker::protocol::{BrokerCmd, OrderBroker};
+
+    #[test]
+    fn alpaca_no_data_cannot_override_cached_bars_without_a_backfill_mark() {
+        let derived = SyncCacheState {
+            bar_count: 1,
+            ..Default::default()
+        };
+        let empty = SyncCacheState::default();
+        assert!(alpaca_no_data_contradicted(false, Some(&derived)));
+        assert!(alpaca_no_data_contradicted(true, None));
+        assert!(!alpaca_no_data_contradicted(false, Some(&empty)));
+        assert!(!alpaca_no_data_contradicted(false, None));
+    }
 
     #[test]
     fn selected_account_routing_wraps_orders_for_that_account() {

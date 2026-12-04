@@ -189,7 +189,11 @@ impl TyphooNApp {
             catalog_symbol_count: self.kraken_equity_catalog_symbol_count() as u64,
             catalog_symbols: self.kraken_equity_catalog_symbols(),
             demand_symbols: self.kraken_equity_demand_symbols(),
-            ws_sweep_symbols: self.kraken_equity_ws_sweep_symbols(),
+            ws_sweep_symbols: if self.kraken_full_bar_sync_enabled && self.kraken_ws_ohlc_enabled {
+                self.kraken_equity_ws_sweep_symbols()
+            } else {
+                Vec::new()
+            },
             spot_symbols: self
                 .kraken_sync_symbol_sectors()
                 .into_iter()
@@ -308,7 +312,7 @@ impl TyphooNApp {
                 if tradable_count > 0 {
                     ui.label(
                         egui::RichText::new(format!(
-                            "Kraken Equities (Tradable): {tradable_count} reference-catalog symbols. This is the denominator for Merged plus Alpaca/Yahoo assist targets. Native Kraken rows cover the WS-tokenized subset from 1Min through 1Week; iapi depth repair remains demand-scoped."
+                            "Kraken Equities (Tradable): {tradable_count} reference-catalog symbols. This is the denominator for broad Merged and Alpaca/Yahoo assist targets. Native Kraken rows include iapi demand symbols and, when the WS sweep is enabled, WS-tokenized symbols from 1Min through 1Week."
                         ))
                         .color(AXIS_TEXT)
                         .small(),
@@ -399,7 +403,7 @@ impl TyphooNApp {
                 };
                 ui.label(egui::RichText::new(avail_text).color(avail_color).monospace().strong())
                     .on_hover_text(
-                        "Available = every bar some enabled lane can actually serve (the deduped Merged equity union plus the native Kraken crypto/futures lanes), excluding provider-no-data cells. 100% here means nothing fillable is left; the raw per-TF %s below stay lower because they also count the un-fillable no-data cells.",
+                        "Counts healthy symbol/timeframe cells in Merged, Kraken Spot, and Kraken Futures, excluding provider-no-data cells. It measures coverage, not individual bars or historical depth. The raw per-timeframe percentages also count no-data cells.",
                     );
                 ui.separator();
 
@@ -664,7 +668,7 @@ struct PreparedBarSyncEquitySymbols<'a> {
     ws_sweep_source: &'a [String],
     catalog: std::sync::OnceLock<Vec<String>>,
     demand: std::sync::OnceLock<Vec<String>>,
-    ws_sweep: std::sync::OnceLock<Vec<String>>,
+    native: std::sync::OnceLock<Vec<String>>,
     catalog_available: bool,
 }
 
@@ -676,7 +680,7 @@ impl<'a> PreparedBarSyncEquitySymbols<'a> {
             ws_sweep_source: ws_sweep,
             catalog: std::sync::OnceLock::new(),
             demand: std::sync::OnceLock::new(),
-            ws_sweep: std::sync::OnceLock::new(),
+            native: std::sync::OnceLock::new(),
             catalog_available: !catalog.is_empty(),
         }
     }
@@ -691,26 +695,21 @@ impl<'a> PreparedBarSyncEquitySymbols<'a> {
             .get_or_init(|| normalize_kraken_equity_symbol_list(self.demand_source.iter()))
     }
 
-    fn ws_sweep(&self) -> &[String] {
-        self.ws_sweep
-            .get_or_init(|| normalize_kraken_equity_symbol_list(self.ws_sweep_source.iter()))
-    }
-
     fn native_reachable(&self, symbol: &str, timeframe: &str) -> bool {
-        kraken_equity_full_universe_timeframe(timeframe)
-            && (self
-                .demand()
-                .binary_search_by(|candidate| candidate.as_str().cmp(symbol))
-                .is_ok()
-                || self
-                    .ws_sweep()
-                    .binary_search_by(|candidate| candidate.as_str().cmp(symbol))
-                    .is_ok())
+        self.native(timeframe)
+            .binary_search_by(|candidate| candidate.as_str().cmp(symbol))
+            .is_ok()
     }
 
     fn native(&self, timeframe: &str) -> &[String] {
         if kraken_equity_full_universe_timeframe(timeframe) {
-            self.demand()
+            // Include scheduled WS-only cells before their first write, without
+            // charging a symbol twice when iapi and WS can both supply it.
+            self.native.get_or_init(|| {
+                normalize_kraken_equity_symbol_list(
+                    self.demand_source.iter().chain(self.ws_sweep_source),
+                )
+            })
         } else {
             &[]
         }
@@ -909,7 +908,7 @@ impl BarSyncInputs {
             settled: 0,
             unreachable: 0,
             note: Some(
-                "Full Kraken Securities/xStocks tradable catalog. This reference universe forms the Merged, Alpaca assist, and Yahoo assist sync target lists; native Kraken Equities history rows remain demand-scoped."
+                "Full Kraken Securities/xStocks tradable catalog. This reference universe forms the broad Merged, Alpaca assist, and Yahoo assist sync target lists. Native coverage uses iapi demand and the enabled WS snapshot subset."
                     .to_string(),
             ),
             pct_healthy: 100.0,
@@ -1176,7 +1175,10 @@ impl BarSyncInputs {
                 if source == "kraken-equities" && !kraken_equity_full_universe_timeframe(tf) {
                     continue;
                 }
-                if matches!(source, "kraken" | "kraken-futures") && tf == "1Month" {
+                if (source == "kraken" && tf == "1Month")
+                    || (source == "kraken-futures"
+                        && !typhoon_engine::core::kraken_futures::supports_native_timeframe(tf))
+                {
                     continue;
                 }
                 if source == "alpaca"
@@ -1313,10 +1315,10 @@ mod tests {
             detailed_stats,
             bar_ts_cache,
             cache_stats_present: true,
-            catalog_symbol_count: 1,
-            catalog_symbols: vec!["AAPL".to_string()],
-            demand_symbols: vec!["AAPL".to_string()],
-            ws_sweep_symbols: vec!["AAPL".to_string()],
+            catalog_symbol_count: 4,
+            catalog_symbols: ["AAPL", "IWM", "MSFT", "TSLA"].map(String::from).to_vec(),
+            demand_symbols: vec!["AAPL".to_string(), "IWM".to_string()],
+            ws_sweep_symbols: vec!["AAPL.EQ".to_string(), "MSFT".to_string()],
             spot_symbols: Vec::new(),
             futures_symbols: Vec::new(),
             timeframes: vec!["15Min".to_string(), "4Hour".to_string()],
@@ -1337,7 +1339,10 @@ mod tests {
                 .iter()
                 .find(|row| row.broker == "Kraken Equities" && row.tf == timeframe)
                 .expect("enabled Kraken Equities row");
-            assert_eq!(row.total, 1, "{row:?}");
+            // IWM (iapi demand only) and MSFT (WS sweep only) each count as
+            // pending; AAPL belongs to both lanes, and TSLA is catalog-only.
+            assert_eq!(row.total, 3, "{row:?}");
+            assert_eq!(row.empty, 2, "{row:?}");
             assert_eq!(row.healthy, 1, "{row:?}");
             assert!(row.note.is_none(), "{row:?}");
         }

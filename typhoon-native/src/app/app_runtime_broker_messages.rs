@@ -1078,18 +1078,14 @@ impl TyphooNApp {
                     self.alpaca_retry_drain(&symbol, &timeframe);
                     let changed = self.alpaca_no_data_mark(&symbol, &timeframe, &reason);
                     let marker_count = self.alpaca_no_data_pairs.len();
-                    let prefix = if changed {
-                        "marked no-data"
-                    } else {
-                        "still no-data"
-                    };
-                    tracing::debug!(
-                        "Alpaca {} {}: {} — automated sync will skip it ({} marked)",
-                        symbol,
-                        timeframe,
-                        prefix,
-                        marker_count
-                    );
+                    if changed {
+                        tracing::debug!(
+                            "Alpaca {} {}: marked no-data ({} marked)",
+                            symbol,
+                            timeframe,
+                            marker_count
+                        );
+                    }
                     if changed && marker_count.is_multiple_of(100) {
                         // demoted from warn: this is a routine milestone during initial no-data sweep, not actionable error
                         self.log.push_back(LogEntry::info(format!(

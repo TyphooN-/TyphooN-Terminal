@@ -30,6 +30,11 @@ pub fn is_futures_symbol(symbol: &str) -> bool {
     matches!(symbol.split('_').next(), Some("PI" | "PF" | "FI" | "FF"))
 }
 
+/// Native trade-candle intervals only; monthly bars are constructed from daily bars.
+pub fn supports_native_timeframe(timeframe: &str) -> bool {
+    to_chart_resolution(timeframe).is_some()
+}
+
 fn to_chart_resolution(tf: &str) -> Option<&'static str> {
     match tf {
         "1Min" => Some("1m"),
@@ -146,7 +151,7 @@ pub async fn fetch_candles(
     } else {
         ::time::OffsetDateTime::now_utc().unix_millis()
     };
-    let mut cursor_ms = if start_ms > 0 {
+    let start_ms = if start_ms > 0 {
         start_ms
     } else {
         date_from_ymd(2018, 1, 1)
@@ -156,39 +161,87 @@ pub async fn fetch_candles(
     }
     .max(0);
 
-    let chunk_ms = period_ms.saturating_mul(1_500).max(period_ms);
     let url = format!("{CHARTS_BASE}/trade/{symbol}/{resolution}");
-    let mut all_bars = Vec::new();
-    let mut guard = 0usize;
-    while cursor_ms <= end_ms && guard < 10_000 {
-        guard += 1;
-        let chunk_end_ms = cursor_ms.saturating_add(chunk_ms).min(end_ms);
-        let from = cursor_ms / 1000;
-        let to = chunk_end_ms / 1000;
-        let resp = client
+    fetch_candles_range(start_ms, end_ms, period_ms, |from, to| {
+        let request = client
             .get(&url)
             .query(&[("from", from), ("to", to)])
-            .timeout(std::time::Duration::from_secs(30))
-            .send()
-            .await
-            .map_err(|e| format!("Kraken futures candles request failed: {e}"))?;
-        if !resp.status().is_success() {
-            let status = resp.status();
-            let body = resp.text().await.unwrap_or_default();
-            return Err(format!("Kraken futures candles error {status}: {body}"));
+            .timeout(std::time::Duration::from_secs(30));
+        async move {
+            let resp = request
+                .send()
+                .await
+                .map_err(|e| format!("Kraken futures candles request failed: {e}"))?;
+            if !resp.status().is_success() {
+                let status = resp.status();
+                let body = resp.text().await.unwrap_or_default();
+                return Err(format!("Kraken futures candles error {status}: {body}"));
+            }
+            resp.json()
+                .await
+                .map_err(|e| format!("Kraken futures candles JSON parse failed: {e}"))
         }
-        let body: serde_json::Value = resp
-            .json()
-            .await
-            .map_err(|e| format!("Kraken futures candles JSON parse failed: {e}"))?;
-        all_bars.extend(parse_candles(&body, start_ms.max(0), end_ms));
-        if chunk_end_ms >= end_ms {
-            break;
-        }
-        cursor_ms = chunk_end_ms.saturating_add(period_ms);
+    })
+    .await
+}
+
+async fn fetch_candles_range<F>(
+    start_ms: i64,
+    end_ms: i64,
+    period_ms: i64,
+    mut request_page: impl FnMut(i64, i64) -> F,
+) -> Result<Vec<serde_json::Value>, String>
+where
+    F: std::future::Future<Output = Result<serde_json::Value, String>>,
+{
+    if start_ms > end_ms {
+        return Ok(Vec::new());
     }
-    if guard >= 10_000 {
-        return Err("Kraken futures candle pagination guard reached".into());
+    let chunk_s = (period_ms / 1000) * 1_500;
+    let end_s = end_ms / 1000;
+    let mut chunk_from = start_ms / 1000;
+    let mut all_bars = Vec::new();
+    let mut subranges = Vec::new();
+    let mut requests_left = 10_000;
+    while chunk_from <= end_s {
+        let chunk_to = (chunk_from + chunk_s).min(end_s);
+        subranges.push((chunk_from, chunk_to));
+        while let Some((from, to)) = subranges.pop() {
+            if requests_left == 0 {
+                return Err("Kraken futures candle pagination guard reached".into());
+            }
+            requests_left -= 1;
+            let body = request_page(from, to).await?;
+            let candles = body
+                .get("candles")
+                .and_then(serde_json::Value::as_array)
+                .ok_or("Kraken futures candle response missing candles array")?;
+            let more = body
+                .get("more_candles")
+                .and_then(serde_json::Value::as_bool)
+                .ok_or("Kraken futures candle response missing more_candles flag")?;
+            if more {
+                if from == to {
+                    return Err(
+                        "Kraken futures candle response truncated at a single second".into(),
+                    );
+                }
+                // A capped response doesn't prove which part of the range was
+                // exhausted. Retry both halves instead of caching a partial window.
+                let mid = from + (to - from) / 2;
+                subranges.push((mid + 1, to));
+                subranges.push((from, mid));
+            } else {
+                all_bars.extend(parse_candles(
+                    candles,
+                    start_ms.max(from * 1000),
+                    end_ms.min(to.saturating_mul(1000).saturating_add(999)),
+                ));
+            }
+        }
+        // The wire bounds are inclusive seconds, and a chunk need not end on
+        // a candle boundary. Advancing by one full period can skip a candle.
+        chunk_from = chunk_to + 1;
     }
 
     all_bars.sort_by(|a, b| {
@@ -290,29 +343,14 @@ fn parse_candle_value(
     }))
 }
 
-fn parse_candles(body: &serde_json::Value, start_ms: i64, end_ms: i64) -> Vec<serde_json::Value> {
-    let mut out = Vec::new();
-    let candidates = [
-        body.get("candles"),
-        body.get("data"),
-        body.get("result").and_then(|v| v.get("candles")),
-        body.get("result").and_then(|v| v.get("data")),
-        Some(body),
-    ];
-    for candidate in candidates.into_iter().flatten() {
-        let Some(arr) = candidate.as_array() else {
-            continue;
-        };
-        for candle in arr {
-            if let Some(bar) = parse_candle_value(candle, start_ms, end_ms) {
-                out.push(bar);
-            }
-        }
-        if !out.is_empty() {
-            break;
-        }
-    }
-    out
+fn parse_candles(
+    candles: &[serde_json::Value],
+    start_ms: i64,
+    end_ms: i64,
+) -> impl Iterator<Item = serde_json::Value> + '_ {
+    candles
+        .iter()
+        .filter_map(move |candle| parse_candle_value(candle, start_ms, end_ms))
 }
 
 fn aggregate_to_monthly(daily: &[serde_json::Value]) -> Vec<serde_json::Value> {
@@ -359,6 +397,7 @@ fn aggregate_to_monthly(daily: &[serde_json::Value]) -> Vec<serde_json::Value> {
 mod tests {
     use super::*;
     use serde_json::json;
+    use std::future::ready;
 
     #[test]
     fn resolution_mapping_matches_kraken_futures_chart_api() {
@@ -401,7 +440,12 @@ mod tests {
             ],
             "more_candles": false
         });
-        let bars = parse_candles(&body, 1777670000000, 1777670200000);
+        let bars: Vec<_> = parse_candles(
+            body["candles"].as_array().unwrap(),
+            1777670000000,
+            1777670200000,
+        )
+        .collect();
         assert_eq!(bars.len(), 2);
         assert_eq!(bars[0]["open"].as_f64().unwrap(), 77934.0);
         assert_eq!(bars[1]["volume"].as_f64().unwrap(), 0.0564);
@@ -414,10 +458,87 @@ mod tests {
             [1777670100, "11", "13", "10", "12", "2.5"],
             [1777680000, "12", "14", "11", "13", "3.5"]
         ]);
-        let bars = parse_candles(&body, 1777670040000, 1777670100000);
+        let bars: Vec<_> =
+            parse_candles(body.as_array().unwrap(), 1777670040000, 1777670100000).collect();
         assert_eq!(bars.len(), 2);
         assert_eq!(bars[0]["close"].as_f64().unwrap(), 11.0);
         assert_eq!(bars[1]["high"].as_f64().unwrap(), 13.0);
+    }
+
+    #[tokio::test]
+    async fn candle_range_recovers_candles_from_a_truncated_page() {
+        let first_s = 1_777_670_040;
+        let expected = [first_s, first_s + 60, first_s + 120];
+        let bars = fetch_candles_range(
+            first_s * 1000,
+            (first_s + 120) * 1000,
+            60_000,
+            |from, to| {
+                let mut rows: Vec<_> = expected
+                    .into_iter()
+                    .filter(|ts| (from..=to).contains(ts))
+                    .map(|ts| json!([ts, 10, 12, 9, 11, 1]))
+                    .collect();
+                let more = rows.len() > 1;
+                rows.truncate(1);
+                ready(Ok(json!({"candles": rows, "more_candles": more})))
+            },
+        )
+        .await
+        .unwrap();
+        let timestamps: Vec<_> = bars
+            .iter()
+            .map(|bar| parse_ts_ms(&bar["timestamp"]).unwrap() / 1000)
+            .collect();
+        assert_eq!(timestamps, expected);
+    }
+
+    #[tokio::test]
+    async fn candle_range_rejects_a_truncation_that_cannot_be_subdivided() {
+        let ts_ms = 1_777_670_040_000;
+        let err = fetch_candles_range(ts_ms, ts_ms, 60_000, |_, _| {
+            ready(Ok(json!({"candles": [], "more_candles": true})))
+        })
+        .await
+        .unwrap_err();
+        assert!(err.contains("truncated"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn candle_range_does_not_skip_a_candle_after_an_unaligned_chunk() {
+        let first_s = 1_777_670_040;
+        let next_chunk_candle_s = first_s + 1_501 * 60;
+        let bars = fetch_candles_range(
+            (first_s + 1) * 1000,
+            (next_chunk_candle_s + 60) * 1000,
+            60_000,
+            |from, to| {
+                let rows: Vec<_> = (from..=to)
+                    .contains(&next_chunk_candle_s)
+                    .then(|| json!([next_chunk_candle_s, 10, 12, 9, 11, 1]))
+                    .into_iter()
+                    .collect();
+                ready(Ok(json!({"candles": rows, "more_candles": false})))
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(bars.len(), 1);
+        assert_eq!(
+            parse_ts_ms(&bars[0]["timestamp"]),
+            Some(next_chunk_candle_s * 1000)
+        );
+    }
+
+    #[tokio::test]
+    async fn candle_range_rejects_a_missing_candle_envelope() {
+        let ts_ms = 1_777_670_040_000;
+        let err = fetch_candles_range(ts_ms, ts_ms, 60_000, |_, _| {
+            ready(Ok(json!({"error": "temporary"})))
+        })
+        .await
+        .unwrap_err();
+        assert!(err.contains("missing candles array"), "{err}");
     }
 
     #[test]

@@ -56,14 +56,13 @@ backfill is still useful. Net: closed-market RPM is redirected to lanes that can
 progress (historical backfill, daily settles, 24/7 crypto) instead of re-probing
 cells that cannot move.
 
-### Lever 2 — additive "reachable %" (no-data excluded), Merged-scoped
+### Lever 2 — additive "reachable %" (no-data excluded)
 
 Sync Status now distinguishes *permanent provider-no-data* from *not-yet-fetched*.
 A new `SyncStatsRow.unreachable` overlay counts cells where **every applicable
 provider has tombstoned** the (symbol, tf) as no-data (`MergedSyncStatus::Unreachable`).
-It is populated only on the **Merged** lane — the one whose denominator is the
-full catalog, where the no-data tail actually lives (per-source rows only count
-cells that returned data at least once, so they have no such tail).
+The first overlay covered only **Merged**. Source rows now also show known
+no-data for their own targets where provider classifications are available.
 
 The reporting is **additive**: the raw `healthy / total` and `pct_healthy` are
 unchanged; the header chip shows a second figure —
@@ -88,9 +87,10 @@ Non-tokenized equities still depend on iapi demand repair and assist/merged lane
 - Coverage % is now **honest**: a permanently-no-data tail no longer reads as
   "pending work," and the closed-market gate stops the scheduler from spending RPM
   on cells that cannot move.
-- The headline numbers still won't approach 100% — that is the rate-wall reality,
-  not a defect. A fair throughput test is **during market hours**, when the equity
-  lanes can actually advance.
+- The raw source percentages can stay below 100% because they include no-data
+  cells. Reachable coverage can approach 100%, but regular new bars and provider
+  rate limits can keep work outstanding. Measure equity catch-up during market
+  hours as well as after a quiet period.
 - Lever 1 is Alpaca-only by design. If Alpaca crypto is ever enabled, the gate
   must grow a crypto exemption (crypto is 24/7); today crypto never reaches this
   path.
@@ -112,15 +112,12 @@ throughput oscillating between 1 and ~2,200 cells/min and never settling at
 zero, with the Sync Status headline sitting at "98.8% synced · 885 reachable
 cells still to sync · 17,983 unavailable (no-data)".
 
-**That headline is the honest gauge and it was already correct.** 100% is not
-reachable by construction: the 17,983 unavailable cells are provider-no-data,
-and the per-TF `% Synced` column keeps them in its denominator — which is why a
+The 17,983 unavailable cells are excluded from the `Available data` headline,
+but the raw per-TF `% Synced` column keeps them in its denominator. That is why a
 lane like Alpaca 15Min reads 60.2% while having exactly **one** genuinely
-unsynced cell (12,586 symbols, 5,002 no-data). The residual reachable work is
-churn, not backlog: every intraday bar close re-opens cells that were just
-closed. Reading the per-TF percentages as a backlog is the recurring
-misinterpretation; the reachable chips and the headline are the numbers to
-trust (ADR-107's `sync_status` semantics).
+unsynced cell (12,586 symbols, 5,002 no-data). Some reachable work recurs as new
+bars become due; a lane with no completions and a fixed set of reachable cells
+needs a separate dispatch check.
 
 One genuine non-converging loop did surface. The Kraken xStock WS OHLC snapshot
 sweep re-queued the *same* 8 / 32 / 22-pair batches every ~20 minutes all night.
@@ -142,3 +139,18 @@ Also fixed here: the broker summary line in Sync Status rendered every broker in
 one `horizontal_wrapped` row, which split labels at arbitrary widths and made
 the `reachable` / `no-data` qualifiers hard to attribute to a broker. It is one
 broker per line now.
+
+## Reading the current gauge
+
+`Available data` sums healthy cells in Merged equities, Kraken Spot, and Kraken
+Futures over their expected cells minus no-data. It does not add Alpaca, Yahoo,
+or native Kraken equities on top of the Merged equity union. The headline can
+reach 100% when no reachable cells are stale or empty; it measures coverage, not
+bar count or historical depth. The raw percent and per-source reachable figures
+are useful for finding which lane needs attention.
+
+A discovered Futures catalog can still show 0% if dispatch never runs. In the
+`1Month` regression, non-native candidates monopolized the high-timeframe-first
+selector and every one was rejected at dispatch. The fix keeps Futures in the
+gauge and excludes unsupported work before scheduling (ADR-029). No provider
+request limits were raised.

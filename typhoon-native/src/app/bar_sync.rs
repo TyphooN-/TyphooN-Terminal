@@ -118,7 +118,10 @@ pub(super) fn compute_bar_sync_stats(
         if prefix == "kraken-equities" && !super::kraken_equity_full_universe_timeframe(tf) {
             continue;
         }
-        if matches!(prefix, "kraken" | "kraken-futures") && tf == "1Month" {
+        if (prefix == "kraken" && tf == "1Month")
+            || (prefix == "kraken-futures"
+                && !typhoon_engine::core::kraken_futures::supports_native_timeframe(tf))
+        {
             continue;
         }
         let entry = groups

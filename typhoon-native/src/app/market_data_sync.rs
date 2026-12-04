@@ -1,6 +1,7 @@
 use super::*;
 use typhoon_engine::core::datetime::TimestampExt;
 use typhoon_engine::core::fallback_bars::yahoo_chart_supports_timeframe;
+use typhoon_engine::core::kraken_futures;
 
 const ALPACA_BATCH_FETCH_MAX_SYMBOLS: usize = 64;
 const ALPACA_BATCH_FETCH_INTRADAY_SYMBOLS: usize = 24;
@@ -316,6 +317,19 @@ pub(super) fn kraken_spot_sync_timeframes(enabled: &[String]) -> Vec<String> {
         .filter(|tf| normalize_sync_timeframe_key(tf).is_some_and(kraken_spot_native_timeframe))
         .cloned()
         .collect()
+}
+
+fn kraken_futures_dispatch_blocked(
+    symbol: &str,
+    tf: &str,
+    is_on_cooldown: impl FnOnce(&str, &str) -> bool,
+) -> bool {
+    // The selector also sees the shared focus set, which can contain equities or
+    // spot pairs absent from this sector. Neither they nor constructed TFs may
+    // claim a slot before the dispatcher rejects them.
+    !kraken_futures::supports_native_timeframe(tf)
+        || !kraken_futures::is_futures_symbol(symbol)
+        || is_on_cooldown(symbol, tf)
 }
 
 /// The `slice` oldest no-data tombstones marked at or before `cutoff_s`, oldest
@@ -2460,17 +2474,15 @@ impl TyphooNApp {
         let Some(tf) = normalize_sync_timeframe_key(timeframe) else {
             return false;
         };
-        if !self.sync_timeframe_enabled(tf) || tf == "1Month" {
-            return false;
-        }
-        let symbol = typhoon_engine::core::kraken_futures::normalize_futures_symbol(symbol);
-        if symbol.is_empty() || !typhoon_engine::core::kraken_futures::is_futures_symbol(&symbol) {
+        let symbol = kraken_futures::normalize_futures_symbol(symbol);
+        if !self.sync_timeframe_enabled(tf)
+            || kraken_futures_dispatch_blocked(&symbol, tf, |symbol, tf| {
+                self.is_fetch_on_cooldown("kraken-futures", symbol, tf)
+            })
+        {
             return false;
         }
         if self.is_unresolvable_fetch_key("kraken-futures", &symbol, tf) {
-            return false;
-        }
-        if self.is_fetch_on_cooldown("kraken-futures", &symbol, tf) {
             return false;
         }
         if !self.kraken_futures_backfill_complete_loaded {
@@ -3064,7 +3076,13 @@ impl TyphooNApp {
         if !self.kraken_enabled || symbols.is_empty() {
             return 0;
         }
-        let timeframes = self.enabled_standard_sync_timeframes();
+        // Filter before entering the strict high-timeframe-first workset;
+        // broad Futures sync only stores the native M1–W1 intervals.
+        let timeframes: Vec<_> = self
+            .enabled_standard_sync_timeframes()
+            .into_iter()
+            .filter(|tf| kraken_futures::supports_native_timeframe(tf))
+            .collect();
         if timeframes.is_empty() {
             return 0;
         }
@@ -3122,10 +3140,11 @@ impl TyphooNApp {
         let now_s = ::time::OffsetDateTime::now_utc().unix_timestamp();
         let cursor_idx = sector_idx.min(self.kraken_futures_sync_cursors.len().saturating_sub(1));
         let mut cursor = self.kraken_futures_sync_cursors[cursor_idx];
-        // Mirrors queue_kraken_futures_fetch's symbol normalization.
         let futures_dispatch_blocked = |symbol: &str, tf: &str| {
-            let symbol = typhoon_engine::core::kraken_futures::normalize_futures_symbol(symbol);
-            self.is_fetch_on_cooldown("kraken-futures", &symbol, tf)
+            let symbol = kraken_futures::normalize_futures_symbol(symbol);
+            kraken_futures_dispatch_blocked(&symbol, tf, |symbol, tf| {
+                self.is_fetch_on_cooldown("kraken-futures", symbol, tf)
+            })
         };
         let mut candidates = select_alpaca_sync_workset_rotating(
             symbols,

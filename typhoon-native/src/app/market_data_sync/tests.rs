@@ -575,6 +575,51 @@ fn kraken_spot_enabled_monthly_cannot_wedge_native_timeframe_selection() {
     );
 }
 
+fn cold_futures_workset(timeframes: &[&str], focus: &[&str]) -> Vec<AlpacaSyncCandidate> {
+    use std::collections::{HashMap, HashSet};
+
+    select_alpaca_sync_workset_rotating(
+        &["PF_XBTUSD".to_string()],
+        &timeframes
+            .iter()
+            .map(|tf| (*tf).to_string())
+            .collect::<Vec<_>>(),
+        &HashMap::new(),
+        &focus.iter().map(|symbol| (*symbol).to_string()).collect(),
+        &HashSet::new(),
+        &HashMap::new(),
+        &HashSet::new(),
+        1,
+        0,
+        64,
+        &mut 0,
+        1_700_000_000,
+        false,
+        kraken_futures_sync_target_bars,
+        &|symbol, tf| kraken_futures_dispatch_blocked(symbol, tf, |_, _| false),
+    )
+}
+
+#[test]
+fn kraken_futures_enabled_monthly_cannot_wedge_native_timeframe_selection() {
+    let work = cold_futures_workset(&["1Month", "1Week", "1Day"], &[]);
+    assert_eq!(work.len(), 1);
+    assert_eq!(work[0].timeframe, "1Week");
+    assert!(cold_futures_workset(&["1Month"], &[]).is_empty());
+}
+
+#[test]
+fn kraken_futures_workset_does_not_spend_slots_on_equity_focus() {
+    let work = cold_futures_workset(&["1Week"], &["AMD"]);
+    assert_eq!(work.len(), 1);
+    assert_eq!(work[0].symbol, "PF_XBTUSD");
+
+    let work = cold_futures_workset(&["1Week"], &["AMD", "PF_XBTUSD"]);
+    assert_eq!(work.len(), 1);
+    assert_eq!(work[0].symbol, "PF_XBTUSD");
+    assert!(work[0].focus);
+}
+
 #[test]
 fn failed_kraken_settlement_releases_queue_cooldown_but_success_keeps_it() {
     let now_s = 1_700_000_000i64;
