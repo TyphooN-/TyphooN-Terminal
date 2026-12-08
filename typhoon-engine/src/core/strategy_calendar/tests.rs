@@ -105,3 +105,59 @@ fn calendar_identity_is_content_addressed_and_tamper_evident() {
     wire["calendar_id"] = serde_json::Value::String("cal.v1.local_windows:0000000000000000".into());
     assert!(serde_json::from_value::<TradingCalendar>(wire).is_err());
 }
+
+#[test]
+fn extended_us_equity_replay_distinguishes_the_23x5_pause_from_24x5() {
+    let build = |policy| {
+        let mut spec = serde_json::to_value(TradingCalendarSpec::xstock_24x5()).unwrap();
+        spec["policy"] = serde_json::json!(policy);
+        let spec = serde_json::from_value(spec).unwrap();
+        TradingCalendar::build(&spec).unwrap()
+    };
+    let arca = build("nyse_arca_23x5");
+    let alpaca = build("alpaca_equity_24x5");
+    let legacy = TradingCalendar::build(&TradingCalendarSpec::us_equity_regular()).unwrap();
+    let pause = utc_ns("2026-12-08T01:30:00Z"); // Mon 20:30 ET
+    assert_eq!(
+        arca.status_at_ns(pause),
+        SessionStatus::Closed(ClosedReason::OutsideWindow)
+    );
+    assert_eq!(
+        alpaca.status_at_ns(pause),
+        SessionStatus::Open {
+            minutes_since_open: 30,
+            early_close: false
+        }
+    );
+    assert_eq!(
+        arca.status_at_ns(utc_ns("2026-12-08T05:15:00Z")),
+        SessionStatus::Open {
+            minutes_since_open: 195,
+            early_close: false
+        }
+    );
+    assert!(!legacy.is_open_at_ns(utc_ns("2026-12-08T05:15:00Z")));
+    assert_ne!(arca.calendar_id(), alpaca.calendar_id());
+    assert_ne!(legacy.calendar_id(), arca.calendar_id());
+    let saved: TradingCalendar =
+        serde_json::from_value(serde_json::to_value(&arca).unwrap()).unwrap();
+    assert_eq!(saved, arca);
+}
+
+#[test]
+fn published_trade_date_closure_blocks_the_preceding_overnight() {
+    let mut spec = serde_json::to_value(TradingCalendarSpec::xstock_24x5()).unwrap();
+    spec["policy"] = serde_json::json!("nyse_arca_23x5");
+    let mut spec: TradingCalendarSpec = serde_json::from_value(spec).unwrap();
+    spec.exceptions.push(exception("2026-12-08"));
+    spec.exception_artifact_id = Some("a".repeat(64));
+    let calendar = TradingCalendar::build(&spec).unwrap();
+    for utc in ["2026-12-08T02:00:00Z", "2026-12-08T17:00:00Z"] {
+        assert_eq!(
+            calendar.status_at_ns(utc_ns(utc)),
+            SessionStatus::Closed(ClosedReason::PublishedClosure),
+            "{utc}"
+        );
+    }
+    assert!(calendar.is_open_at_ns(utc_ns("2026-12-09T02:00:00Z")));
+}

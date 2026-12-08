@@ -1056,6 +1056,7 @@ fn indicator_fast_path_live_mid_advances_bar_generation() {
     ]);
     chart.live_bid = 103.0;
     chart.live_ask = 105.0;
+    chart.live_quote_at = Some(std::time::Instant::now());
     chart.forming_bar_dirty = true;
     let generation = chart.bars_generation;
 
@@ -1065,6 +1066,17 @@ fn indicator_fast_path_live_mid_advances_bar_generation() {
     assert_eq!(chart.bars[1].ts_ms, 2_000);
     assert_eq!(chart.bars[1].close, 104.0);
     assert_ne!(chart.bars_generation, generation);
+
+    // Dirty bars can be driven by OHLCV, not by a new L1 update. A retained
+    // book without freshness evidence must not overwrite the accepted close.
+    chart.live_bid = 119.0;
+    chart.live_ask = 121.0;
+    chart.live_quote_at = None;
+    chart.forming_bar_dirty = true;
+    let generation = chart.bars_generation;
+    chart.compute_indicators();
+    assert_eq!(chart.bars[1].close, 104.0);
+    assert_eq!(chart.bars_generation, generation);
 }
 
 #[test]
@@ -1157,6 +1169,101 @@ fn extended_hours_live_quote_does_not_mutate_regular_close() {
 
     assert_eq!(chart.bars.last().unwrap().close, 0.0766);
     assert!((chart.fresh_live_quote_mid().unwrap() - 0.0772).abs() < 1e-12);
+}
+
+#[test]
+fn equity_vwap_keeps_the_overnight_session_in_one_trade_date() {
+    use typhoon_engine::core::datetime::{TimestampExt, parse_rfc3339};
+
+    let mut chart = ChartState::new("AAPL", Timeframe::M1);
+    chart.primary_source = "alpaca";
+    for (stamp, price) in [
+        ("2026-12-08T00:59:00Z", 90.0),  // Monday 19:59 ET
+        ("2026-12-08T02:00:00Z", 110.0), // Tuesday trade date starts Monday 21:00 ET
+        ("2026-12-08T04:59:00Z", 130.0),
+        ("2026-12-08T05:00:00Z", 150.0), // ET midnight isn't a reset
+    ] {
+        chart.bars.push(Bar {
+            ts_ms: parse_rfc3339(stamp).unwrap().unix_millis(),
+            open: price,
+            high: price,
+            low: price,
+            close: price,
+            volume: 10.0,
+        });
+    }
+    chart.compute_indicators();
+    assert_eq!(
+        chart.vwap,
+        [Some(90.0), Some(110.0), Some(120.0), Some(130.0)]
+    );
+
+    chart.primary_source = "kraken";
+    chart.compute_indicators();
+    assert_eq!(
+        chart.vwap,
+        [Some(90.0), Some(100.0), Some(110.0), Some(120.0)]
+    );
+}
+
+#[test]
+fn indicator_refresh_does_not_fold_extended_quote_into_regular_bar() {
+    let mut chart = ChartState::new("AAPL", Timeframe::D1);
+    for ts_ms in [1000, 86_401_000] {
+        chart.bars.push(Bar {
+            ts_ms,
+            open: 100.0,
+            high: 101.0,
+            low: 99.0,
+            close: 100.0,
+            volume: 10.0,
+        });
+    }
+    chart.ext_active = true;
+    assert!(!chart.apply_live_quote_update(104.9, 105.1, 1.0, 1.0, false));
+    let bar = chart.bars.last().unwrap();
+    let completed = (bar.close, bar.high, bar.low);
+
+    for dirty in [false, true] {
+        chart.forming_bar_dirty = dirty;
+        chart.compute_indicators();
+        let last = chart.bars.last().unwrap();
+        assert_eq!((last.close, last.high, last.low), completed);
+    }
+}
+
+#[test]
+fn timed_overnight_quote_updates_only_a_candle_that_can_contain_it() {
+    use typhoon_engine::core::datetime::{TimestampExt, parse_rfc3339};
+    let event = parse_rfc3339("2026-12-08T02:15:00Z").unwrap(); // Mon 21:15 ET
+    let mut chart = ChartState::new("AAPL", Timeframe::D1);
+    chart.bars.push(Bar {
+        ts_ms: parse_rfc3339("2026-12-07T00:00:00Z").unwrap().unix_millis(),
+        open: 100.0,
+        high: 101.0,
+        low: 99.0,
+        close: 100.0,
+        volume: 1.0,
+    });
+    assert!(!chart.apply_equity_live_quote_update(104.9, 105.1, 1.0, 1.0, event, event));
+    assert_eq!(chart.fresh_live_quote_mid_at(event), Some(105.0));
+    chart.compute_indicators();
+    assert_eq!(chart.bars.last().unwrap().close, 100.0);
+
+    chart.timeframe = Timeframe::H1;
+    assert!(!chart.fold_fresh_live_quote_into_forming_bar(event)); // old bar cannot contain this tick
+    chart.bars.last_mut().unwrap().ts_ms =
+        parse_rfc3339("2026-12-08T02:00:00Z").unwrap().unix_millis();
+    chart.ext_active = true; // the badge doesn't block the intraday candle
+    assert!(chart.fold_fresh_live_quote_into_forming_bar(event));
+    assert_eq!(chart.bars.last().unwrap().close, 105.0);
+
+    let older = parse_rfc3339("2026-12-08T02:14:00Z").unwrap();
+    assert!(!chart.apply_equity_live_quote_update(102.9, 103.1, 1.0, 1.0, older, event));
+    assert_eq!(chart.fresh_live_quote_mid_at(event), Some(105.0));
+    assert!(
+        !chart.fold_fresh_live_quote_into_forming_bar(event + ::time::SignedDuration::seconds(30))
+    );
 }
 
 #[test]

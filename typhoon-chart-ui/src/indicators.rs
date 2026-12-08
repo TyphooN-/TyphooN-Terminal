@@ -114,18 +114,23 @@ pub fn compute_bollinger(
     (mid, upper, lower)
 }
 
+pub type VwapBands = (
+    Vec<Option<f64>>,
+    Vec<Option<f64>>,
+    Vec<Option<f64>>,
+    Vec<Option<f64>>,
+    Vec<Option<f64>>,
+    Vec<Option<f64>>,
+    Vec<Option<f64>>,
+);
+
 /// VWAP with standard deviation bands, anchored at each new UTC day.
-pub fn compute_vwap(
-    bars: &[Bar],
-) -> (
-    Vec<Option<f64>>,
-    Vec<Option<f64>>,
-    Vec<Option<f64>>,
-    Vec<Option<f64>>,
-    Vec<Option<f64>>,
-    Vec<Option<f64>>,
-    Vec<Option<f64>>,
-) {
+pub fn compute_vwap(bars: &[Bar]) -> VwapBands {
+    compute_vwap_by_session(bars, |ts_ms| ts_ms / 86_400_000)
+}
+
+/// VWAP anchored at changes in the caller's bar/session key.
+pub fn compute_vwap_by_session(bars: &[Bar], session_key: impl Fn(i64) -> i64) -> VwapBands {
     let n = bars.len();
     let mut vwap = vec![None; n];
     let mut u1 = vec![None; n];
@@ -141,17 +146,17 @@ pub fn compute_vwap(
     let mut cum_vol = 0.0_f64;
     let mut cum_tp_vol = 0.0_f64;
     let mut cum_tp2_vol = 0.0_f64;
-    let mut prev_day = -1i64;
+    let mut prev_day = None;
 
     for i in 0..n {
         let bar = &bars[i];
-        let day = bar.ts_ms / 1000 / 86400;
+        let day = session_key(bar.ts_ms);
         // Reset on new day
-        if day != prev_day {
+        if Some(day) != prev_day {
             cum_vol = 0.0;
             cum_tp_vol = 0.0;
             cum_tp2_vol = 0.0;
-            prev_day = day;
+            prev_day = Some(day);
         }
 
         let tp = (bar.high + bar.low + bar.close) / 3.0;

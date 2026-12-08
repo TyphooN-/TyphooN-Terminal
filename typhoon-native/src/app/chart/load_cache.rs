@@ -10,19 +10,23 @@ use typhoon_engine::core::datetime::{TimestampExt, from_unix_millis};
 /// (`chart.try_load(…)`) unchanged. Re-exported from `chart` so the `app` glob carries it
 /// into every call site.
 /// ADR-113: apply the live-tick anchor after a merged install. Uses the
-/// chart's own streaming quote — fresh (<2 min), real-time only (delayed iapi
-/// quotes excluded) — and logs when the newest bar was clamped.
+/// chart's own streaming quote and logs when the newest bar was clamped.
+/// Timed equity quotes have to be fresh and belong to that forming bar.
 fn chart_apply_live_tick_anchor(
     chart: &mut ChartState,
     log: &mut std::collections::VecDeque<LogEntry>,
 ) {
-    let fresh = chart
-        .live_quote_at
-        .is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(120));
-    if !fresh || chart.live_quote_delayed || chart.live_bid <= 0.0 || chart.live_ask <= 0.0 {
+    chart_apply_live_tick_anchor_at(chart, log, ::time::OffsetDateTime::now_utc());
+}
+
+fn chart_apply_live_tick_anchor_at(
+    chart: &mut ChartState,
+    log: &mut std::collections::VecDeque<LogEntry>,
+    now: ::time::OffsetDateTime,
+) {
+    let Some(mid) = chart.live_tick_anchor_mid(now) else {
         return;
-    }
-    let mid = 0.5 * (chart.live_bid + chart.live_ask);
+    };
     if let Some(divergence) = chart_live_tick_anchor_guard(&mut chart.bars, mid) {
         log.push_back(LogEntry::warn(format!(
             "Live-tick anchor: newest {} bar diverged {:.2}x from the fresh real-time quote (${:.4}) — clamped (ADR-113)",

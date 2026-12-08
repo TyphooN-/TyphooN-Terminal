@@ -455,14 +455,10 @@ pub async fn refresh_trade_halt_alerts(conn: &Connection) -> Result<usize, Strin
 
 // ── SSR (Short Sale Restriction, SEC Rule 201) — computed, no feed ─────────
 //
-// SSR triggers when a covered US equity trades ≥10% below the prior day's
-// close intraday, and stays in effect for the remainder of that day plus the
-// next trading day. No feed is needed: the terminal already holds last +
-// prior close for watched symbols, so this is a computed state machine
-// (ADR-120 "next free extension"). Alerts use kind='ssr', source='computed';
-// `as_of` is the ET trigger date, and expiry derives from the trading
-// calendar (`market_session::is_us_market_trading_day`), so weekends and
-// holidays extend the restriction exactly like the real rule.
+// A listing market determines the Rule 201 trigger from regular-session
+// trades. The watchlist only estimates it from its own prices (ADR-120).
+// Alerts are kind='ssr', source='computed' with the ET trigger trade date in
+// `as_of`. They expire after the following trading date, not at UTC midnight.
 
 /// SEC Rule 201 trigger ratio: at or below 90% of the prior close.
 pub const SSR_TRIGGER_RATIO: f64 = 0.90;
@@ -484,7 +480,7 @@ pub fn ssr_active_through(triggered_date: &str) -> Option<::time::Date> {
     let mut next = date;
     for _ in 0..14 {
         next = next.next_day()?;
-        if crate::core::market_session::is_us_market_trading_day(next) {
+        if crate::core::market_session::extended_trading_day(next) {
             return Some(next);
         }
     }
@@ -509,7 +505,7 @@ pub fn upsert_ssr_alert(
         .map(|d| d.to_string())
         .unwrap_or_else(|| "next trading day".to_string());
     let details = format!(
-        "Short Sale Restriction (Rule 201): {:.1}% below prior close ${:.2} on {} · active through {}",
+        "Possible short sale restriction (Rule 201): {:.1}% below prior close ${:.2} on {} · estimated active through {}",
         -drop_pct.abs(),
         prev_close,
         triggered_date.trim(),
@@ -526,7 +522,7 @@ pub fn upsert_ssr_alert(
 }
 
 /// Delete computed SSR alerts whose restriction window has ended as of the
-/// ET date `today` (YYYY-MM-DD). Returns how many were purged.
+/// ET trade-date bucket `today` (YYYY-MM-DD). Returns how many were purged.
 pub fn purge_expired_ssr_alerts(conn: &Connection, today: &str) -> Result<usize, String> {
     create_regulatory_alert_tables(conn)?;
     let Ok(today) = parse_iso_date(today.trim()) else {

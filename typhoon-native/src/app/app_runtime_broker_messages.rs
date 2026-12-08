@@ -3,6 +3,7 @@ use super::*;
 #[derive(Debug, Hash, PartialEq, Eq)]
 enum LatestBrokerMsgKey {
     AlpacaQuote(String),
+    AlpacaTrade(String),
     KrakenBookQuote(String),
     KrakenOrderbook(String),
     KrakenTicker(String),
@@ -14,6 +15,9 @@ enum LatestBrokerMsgKey {
 
 fn latest_broker_msg_key(msg: &BrokerMsg) -> Option<LatestBrokerMsgKey> {
     match msg {
+        BrokerMsg::AlpacaQuote(quote) if quote.last.is_some() => {
+            Some(LatestBrokerMsgKey::AlpacaTrade(quote.symbol.clone()))
+        }
         BrokerMsg::AlpacaQuote(quote) => {
             Some(LatestBrokerMsgKey::AlpacaQuote(quote.symbol.clone()))
         }
@@ -41,12 +45,29 @@ fn latest_broker_msg_key(msg: &BrokerMsg) -> Option<LatestBrokerMsgKey> {
 /// Critical lifecycle/results stay lossless and ordered; a replacement occupies its
 /// latest position so it cannot jump ahead of an intervening non-coalescible message.
 fn coalesce_latest_broker_messages(messages: Vec<BrokerMsg>) -> Vec<BrokerMsg> {
+    use std::collections::hash_map::Entry;
+
     let mut latest = std::collections::HashMap::<LatestBrokerMsgKey, usize>::new();
     let mut output: Vec<Option<BrokerMsg>> = Vec::with_capacity(messages.len());
     for msg in messages {
         if let Some(key) = latest_broker_msg_key(&msg) {
-            if let Some(old_index) = latest.insert(key, output.len()) {
-                output[old_index] = None;
+            match latest.entry(key) {
+                Entry::Occupied(mut entry) => {
+                    let old_index = *entry.get();
+                    // An out-of-order or untimed Alpaca event must not erase
+                    // a newer timed value from that same stream.
+                    if let (Some(BrokerMsg::AlpacaQuote(old)), BrokerMsg::AlpacaQuote(new)) =
+                        (&output[old_index], &msg)
+                        && old.event_at > new.event_at
+                    {
+                        continue;
+                    }
+                    output[old_index] = None;
+                    entry.insert(output.len());
+                }
+                Entry::Vacant(entry) => {
+                    entry.insert(output.len());
+                }
             }
         }
         output.push(Some(msg));
@@ -355,8 +376,8 @@ impl TyphooNApp {
                     market_data_refill_requested |=
                         self.handle_kraken_equity_history_error(symbol, timeframe, error);
                 }
-                BrokerMsg::Quote(symbol, bid, ask, last) => {
-                    self.handle_broker_quote(symbol, bid, ask, last);
+                BrokerMsg::Quote(symbol, bid, ask, last, event_at) => {
+                    self.handle_broker_quote(symbol, bid, ask, last, event_at);
                 }
                 BrokerMsg::AlpacaQuote(q) => {
                     self.handle_alpaca_quote(q);
@@ -1207,10 +1228,10 @@ mod tests {
     #[test]
     fn latest_live_state_replaces_older_value_at_latest_position() {
         let messages = vec![
-            BrokerMsg::Quote("AAPL".into(), 1.0, 2.0, 1.5),
+            BrokerMsg::Quote("AAPL".into(), 1.0, 2.0, 1.5, None),
             BrokerMsg::Connected("ready".into()),
-            BrokerMsg::Quote("AAPL".into(), 3.0, 4.0, 3.5),
-            BrokerMsg::Quote("MSFT".into(), 5.0, 6.0, 5.5),
+            BrokerMsg::Quote("AAPL".into(), 3.0, 4.0, 3.5, None),
+            BrokerMsg::Quote("MSFT".into(), 5.0, 6.0, 5.5, None),
         ];
 
         let output = coalesce_latest_broker_messages(messages);
@@ -1218,10 +1239,44 @@ mod tests {
         assert!(matches!(&output[0], BrokerMsg::Connected(value) if value == "ready"));
         assert!(matches!(
             &output[1],
-            BrokerMsg::Quote(symbol, bid, ask, last)
+            BrokerMsg::Quote(symbol, bid, ask, last, None)
                 if symbol == "AAPL" && *bid == 3.0 && *ask == 4.0 && *last == 3.5
         ));
         assert!(matches!(&output[2], BrokerMsg::Quote(symbol, ..) if symbol == "MSFT"));
+    }
+
+    #[test]
+    fn broker_drain_keeps_newest_alpaca_trade_and_book_independently() {
+        use typhoon_engine::broker::protocol::AlpacaQuoteData;
+        use typhoon_engine::core::datetime::parse_rfc3339;
+
+        let tick = |time, bid, ask, last| {
+            BrokerMsg::AlpacaQuote(AlpacaQuoteData {
+                symbol: "AAPL".into(),
+                event_at: Some(parse_rfc3339(time).unwrap()),
+                bid,
+                ask,
+                bid_size: 1.0,
+                ask_size: 1.0,
+                last,
+            })
+        };
+        let messages = vec![
+            tick("2026-12-08T02:15:00Z", 100.0, 100.0, Some(100.0)),
+            tick("2026-12-08T02:15:01Z", 100.0, 101.0, None),
+            BrokerMsg::Connected("ready".into()),
+            tick("2026-12-08T02:15:03Z", 102.0, 102.0, Some(102.0)),
+            tick("2026-12-08T02:15:04Z", 101.9, 102.1, None),
+            tick("2026-12-08T02:15:02Z", 101.0, 101.0, Some(101.0)),
+        ];
+
+        let output = coalesce_latest_broker_messages(messages);
+        assert_eq!(output.len(), 3);
+        assert!(matches!(&output[0], BrokerMsg::Connected(value) if value == "ready"));
+        assert!(matches!(&output[1], BrokerMsg::AlpacaQuote(q) if q.last == Some(102.0)));
+        assert!(
+            matches!(&output[2], BrokerMsg::AlpacaQuote(q) if q.last.is_none() && q.ask == 102.1)
+        );
     }
 
     #[test]

@@ -23,7 +23,7 @@
 use crate::core::datetime::{TimestampExt, parse_rfc3339};
 use crate::core::strategy_calendar::{
     CalendarError, CalendarException, CalendarExceptionKind, ExchangeTimeZone, LocalSessionWindow,
-    SessionRule, TradingCalendar, TradingCalendarSpec, shorten_windows,
+    TradingCalendar, TradingCalendarSpec, shorten_windows,
 };
 use crate::core::strategy_corporate::{
     CorporateAction, CorporateActionKind, CorporateActionSchedule,
@@ -853,13 +853,11 @@ fn calendar_exception_from_record(
     let kind = match &record.kind {
         CalendarExceptionSourceKind::Closed => CalendarExceptionKind::Closed,
         CalendarExceptionSourceKind::EarlyClose { close_minute } => {
-            // The shortened day is the venue's *own* declared windows cut at the
-            // published minute. A policy-only calendar declares none, so there
-            // is nothing to shorten and the record is refused rather than handed
-            // an invented opening bell.
-            let SessionRule::LocalWindows { windows, .. } = &base.session else {
-                return Err(malformed());
-            };
+            // Shorten the venue's own daytime windows. Extended US equity
+            // calendars keep the preceding overnight window unchanged.
+            let windows = base
+                .declared_daytime_windows(Some(record.local_date))
+                .ok_or_else(malformed)?;
             CalendarExceptionKind::SessionOverride {
                 windows: shorten_windows(windows, *close_minute).ok_or_else(malformed)?,
             }

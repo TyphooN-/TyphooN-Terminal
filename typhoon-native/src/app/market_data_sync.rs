@@ -372,26 +372,11 @@ pub(super) fn select_no_data_revalidation_slice(
     due.into_iter().map(|(_, key)| key.clone()).collect()
 }
 
-/// The regular US-equities market is idle — fully CLOSED (weekends, holidays, the
-/// overnight gap before a non-trading day) or in the overnight (Blue Ocean)
-/// session — so no regular session is printing bars for the broad universe. The
-/// adaptive re-probe backoff only applies while idle; during a live regular
-/// session (OPEN / PRE-MARKET / AFTER-HOURS) every cell re-probes at the fast
-/// base cadence so it resyncs immediately at the open. An empty/unknown clock
-/// reads not-idle (fail open). State keywords are mutually exclusive on the phrase
-/// before `·` ("CLOSED" vs "OVERNIGHT"), so a substring test is unambiguous.
-fn market_status_is_idle(status: &str) -> bool {
-    status.contains("CLOSED") || status.contains("OVERNIGHT")
-}
-
-impl TyphooNApp {
-    /// `market_status_is_idle` against the live clock string. Read by every
-    /// broad-lane selector so background staleness can switch to its
-    /// check-age anchor while no session is printing (see
-    /// [`BackgroundStalePolicy`]).
-    pub(super) fn equity_market_is_idle(&self) -> bool {
-        market_status_is_idle(&self.market_clock_status)
-    }
+/// The broad equity bars lane uses the exchange/SIP schedule for fast
+/// re-probes. NMS bars can print after 21:00 ET; Alpaca's ATS-only hour does
+/// not imply that SIP or IEX has bars. This is a cadence hint, not a gate.
+fn equity_sync_market_is_idle(now: ::time::OffsetDateTime) -> bool {
+    !typhoon_engine::core::market_session::us_equities_extended_session_possible(now)
 }
 
 /// Longest a caught-up cell waits between idle re-probes, in whole timeframe
@@ -1575,12 +1560,12 @@ impl TyphooNApp {
         let empty_no_data_keys = std::collections::HashSet::new();
         let empty_backfill = std::collections::HashMap::new();
         let mut dispatched = 0usize;
-        let now_s = ::time::OffsetDateTime::now_utc().unix_timestamp();
-        // Assist lanes (Alpaca/Yahoo) serve US-session instruments, so their
-        // background staleness follows the equity clock. The native Kraken
+        let now = ::time::OffsetDateTime::now_utc();
+        let now_s = now.unix_timestamp();
+        // Assist lanes follow the US exchange schedule. The native Kraken
         // equities lane below does not: Kraken quotes tokenized xStocks around
         // the clock, so it stays on the bar-age anchor year-round.
-        let market_idle = self.equity_market_is_idle();
+        let market_idle = equity_sync_market_is_idle(now);
 
         let native_available_slots = memory_bounded_scan_slots(
             queue_window,
@@ -1940,6 +1925,7 @@ impl TyphooNApp {
         &mut self,
         candidates: Vec<AlpacaSyncCandidate>,
     ) -> usize {
+        let market_idle = equity_sync_market_is_idle(::time::OffsetDateTime::now_utc());
         // Split per (timeframe, deep): Missing/Backfill chunks need full
         // provider history; Stale chunks only need the gap since their oldest
         // cached tail. Value = (symbols, max stale age seen in the group).
@@ -1974,7 +1960,7 @@ impl TyphooNApp {
             // ~12.4k rotation re-probed unthrottled through every closed
             // session — the gate existed but covered nothing.
             if is_intraday_equity_sync_tf(tf)
-                && market_status_is_idle(&self.market_clock_status)
+                && market_idle
                 && self.bg_intraday_refetch_backed_off(&symbol, tf)
             {
                 continue;
@@ -2184,13 +2170,14 @@ impl TyphooNApp {
         if !background_market_data_fetch_allowed(focus, self.total_pending_market_data_fetches()) {
             return false;
         }
+        let market_idle = equity_sync_market_is_idle(::time::OffsetDateTime::now_utc());
         let Some(_) = classify_alpaca_sync_candidate(
             now_s,
             &symbol,
             tf,
             state,
             focus,
-            self.equity_market_is_idle(),
+            market_idle,
             alpaca_sync_target_bars,
         ) else {
             return false;
@@ -2202,13 +2189,12 @@ impl TyphooNApp {
         // full bar data across every enabled timeframe for research/charting. Only
         // a cell that keeps settling empty in an idle market (caught up, nothing
         // printing) is throttled, and only down to one re-probe per bar period —
-        // the fastest rate a new bar could appear. Overnight-active symbols
-        // self-exempt by producing bars (their streak resets). Bypassed during
-        // live regular sessions for a fast resync at the open; the focused chart,
+        // the fastest rate a new bar could appear. Bypassed during scheduled
+        // exchange sessions including NMS overnight; the focused chart,
         // daily+ bars, and cells still backfilling history are never gated here.
         if !focus
             && is_intraday_equity_sync_tf(tf)
-            && market_status_is_idle(&self.market_clock_status)
+            && market_idle
             && self.bg_intraday_refetch_backed_off(&symbol, tf)
         {
             return false;
@@ -2800,8 +2786,9 @@ impl TyphooNApp {
         }
 
         let full_tilt = self.full_tilt_sync_enabled();
-        let now_s = ::time::OffsetDateTime::now_utc().unix_timestamp();
-        let market_idle = self.equity_market_is_idle();
+        let now = ::time::OffsetDateTime::now_utc();
+        let now_s = now.unix_timestamp();
+        let market_idle = equity_sync_market_is_idle(now);
         if alpaca_background_sync_paused_until(self.alpaca_sync_pause_until_ts, now_s) {
             return 0;
         }

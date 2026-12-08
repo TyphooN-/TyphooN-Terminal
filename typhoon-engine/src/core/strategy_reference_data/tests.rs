@@ -1,7 +1,7 @@
 use super::*;
 use crate::core::datetime::parse_iso_date;
 use crate::core::strategy_calendar::{
-    ClosedReason, EarlyCloseRule, ExchangeTimeZone, LocalSessionWindow, SessionStatus,
+    ClosedReason, EarlyCloseRule, ExchangeTimeZone, LocalSessionWindow, SessionRule, SessionStatus,
     TradingCalendarSpec,
 };
 use crate::core::strategy_dataset::AdjustmentPolicy;
@@ -62,6 +62,37 @@ fn calendar_record(
         label: id.into(),
         raw_source: raw,
     }
+}
+
+#[test]
+fn published_arca_early_close_keeps_the_overnight_window() {
+    let mut request = calendar_request(vec![calendar_record(
+        "half-day-fixture",
+        "2027-11-26",
+        CalendarExceptionSourceKind::EarlyClose {
+            close_minute: 17 * 60,
+        },
+    )]);
+    request.base = TradingCalendarSpec::nyse_arca_23x5();
+    request.range_start = date("2027-01-01");
+    request.range_end_inclusive = date("2027-12-31");
+    request.source.coverage = SourceCoverage::ExchangeDateRange {
+        start: request.range_start,
+        end_inclusive: request.range_end_inclusive,
+    };
+    let artifact = materialize_calendar(&request).unwrap();
+    let is_open = |s| artifact.calendar().is_open_at_ns(parse_utc_ns(s).unwrap());
+    assert!(is_open("2027-11-26T02:15:00Z")); // Thanksgiving 21:15 ET, trade date Nov 26
+    assert_eq!(
+        artifact
+            .calendar()
+            .status_at_ns(parse_utc_ns("2027-11-26T21:59:59Z").unwrap()),
+        SessionStatus::Open {
+            minutes_since_open: 239,
+            early_close: true
+        }
+    ); // Friday 16:59:59 ET, the late session started at the 13:00 core close
+    assert!(!is_open("2027-11-26T22:00:00Z")); // 17:00 ET early close
 }
 
 fn action_source(system: SourceSystem, authority: SourceAuthorityClass) -> SourceBatch {

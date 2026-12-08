@@ -30,6 +30,7 @@ pub async fn handle_misc_command(
                             q.bid,
                             q.ask,
                             (q.bid + q.ask) / 2.0,
+                            parse_rfc3339(&q.timestamp).ok(),
                         ));
                     }
                     Err(e) => {
@@ -39,8 +40,8 @@ pub async fn handle_misc_command(
             }
         }
         BrokerCmd::GetMarketClock => {
-            // US-equity/xStock session status is sourced from Alpaca's market clock.
-            // Kraken crypto pairs are shown separately as 24/7 in the toolbar.
+            // Alpaca reports the core clock; the engine overlays Alpaca's own
+            // schedule. Neither NYSE Arca nor Kraken inherits this broker clock.
             if let Some(b) = broker {
                 match b.get_market_clock().await {
                     Ok(v) => {

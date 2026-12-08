@@ -121,10 +121,9 @@ impl AdjustmentPolicy {
 
 /// Dataset-side trading-calendar policy (ADR-135 §11.5).
 ///
-/// Intentionally coarse and versioned. This is **not** a full exchange
-/// calendar: there is no half-day/early-close handling and no per-symbol
-/// xStock 24×7 tier (both are on ADR-110's own deferred list). It answers
-/// exactly one question — is a bar at this UTC instant expected to exist?
+/// Versioned assumptions for when a bar is allowed to exist. The two extended
+/// US-equity policies model recurring early closes, not unscheduled closures or
+/// venue halts. Older policies retain their original semantics and identities.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CalendarPolicy {
@@ -158,6 +157,12 @@ pub enum CalendarPolicy {
     /// distinguishable from the catalog flags (ADR-110 deferred item 2), so a
     /// genuine weekend xStock bar is reported as unexpected.
     XStock24x5,
+    /// NYSE Arca, including the 23×5 schedule from the December 7, 2026 trade date.
+    #[serde(rename = "nyse_arca_23x5")]
+    NyseArca23x5,
+    /// Eligible Alpaca equities with the ATS overnight window; not a feed entitlement.
+    #[serde(rename = "alpaca_equity_24x5")]
+    AlpacaEquity24x5,
 }
 
 /// How much time one bar stands for. A daily-or-coarser bar represents a whole
@@ -196,6 +201,17 @@ impl CalendarPolicy {
             Self::WeekdaysOnly => "weekdays-only.v1",
             Self::UsEquityRegular => "us-equity-regular.v1",
             Self::XStock24x5 => "kraken-xstock-24x5.v1",
+            Self::NyseArca23x5 => "nyse-arca-23x5.v1",
+            Self::AlpacaEquity24x5 => "alpaca-equity-24x5.v1",
+        }
+    }
+
+    pub(super) const fn equity_schedule(self) -> Option<market_session::UsEquitySchedule> {
+        use market_session::UsEquitySchedule;
+        match self {
+            Self::NyseArca23x5 => Some(UsEquitySchedule::NyseArca23x5),
+            Self::AlpacaEquity24x5 => Some(UsEquitySchedule::Alpaca24x5),
+            _ => None,
         }
     }
 
@@ -268,7 +284,62 @@ impl CalendarPolicy {
                 }
                 CalendarVerdict::Expected
             }
+            Self::NyseArca23x5 | Self::AlpacaEquity24x5 => {
+                let date = if granularity == CalendarGranularity::Session {
+                    // The provider already labeled a daily-or-coarser bar.
+                    // Do not roll its timestamp forward as though it were a trade.
+                    utc.to_offset(::time::UtcOffset::UTC).date()
+                } else if let Some(date) = market_session::us_equity_trade_date(utc) {
+                    date
+                } else {
+                    return CalendarVerdict::OutsideSession {
+                        window: self.policy_id(),
+                    };
+                };
+                if let weekday @ (Weekday::Saturday | Weekday::Sunday) = date.weekday() {
+                    return CalendarVerdict::Weekend { weekday };
+                }
+                if let Some(name) = market_session::extended_equity_holiday(date) {
+                    return CalendarVerdict::Holiday { name };
+                }
+                if granularity == CalendarGranularity::Session
+                    || self
+                        .equity_schedule()
+                        .is_some_and(|schedule| schedule.session_at(utc).is_some())
+                {
+                    CalendarVerdict::Expected
+                } else {
+                    let window = match self {
+                        Self::NyseArca23x5 => "NYSE Arca equity sessions (23/5 after rollout)",
+                        _ => "Alpaca equity sessions (24/5)",
+                    };
+                    CalendarVerdict::OutsideSession { window }
+                }
+            }
         }
+    }
+
+    fn verdict_for_bar(
+        self,
+        utc: ::time::OffsetDateTime,
+        granularity: CalendarGranularity,
+        step: Option<TimeframeStep>,
+    ) -> CalendarVerdict {
+        let verdict = self.verdict_at(utc, granularity);
+        if verdict != CalendarVerdict::Expected
+            && granularity == CalendarGranularity::Intraday
+            && let (Some(schedule), Some(TimeframeStep::Fixed { seconds })) =
+                (self.equity_schedule(), step)
+            && let Some(end) = utc.checked_add(::time::SignedDuration::seconds(seconds as i64))
+            && schedule
+                .next_open_after(utc, None)
+                .is_some_and(|open| open < end)
+        {
+            // A start-stamped aggregated bar can straddle a scheduled closure.
+            // For example a 4h bucket may start at 20:00 ET but cover the 21:00 open.
+            return CalendarVerdict::Expected;
+        }
+        verdict
     }
 
     /// Whether a bar is expected at this UTC instant under the policy.
@@ -280,15 +351,17 @@ impl CalendarPolicy {
         self.verdict_at(utc, granularity) == CalendarVerdict::Expected
     }
 
-    /// Whether missing-slot counting can be adjudicated for a fixed step. A
-    /// calendar with intraday session structure cannot judge an intraday slot
-    /// without the session hours this layer deliberately does not model.
+    /// Whether missing-slot counting can be adjudicated for a fixed step.
+    /// Equity market hours don't imply every intraday slot will have a print
+    /// on the selected feed; don't turn silence into a missing-bar finding.
     fn can_adjudicate_step(self, step_seconds: u64) -> bool {
         match self {
             Self::Continuous24x7 => true,
-            Self::WeekdaysOnly | Self::UsEquityRegular | Self::XStock24x5 => {
-                step_seconds >= SECONDS_PER_DAY
-            }
+            Self::WeekdaysOnly
+            | Self::UsEquityRegular
+            | Self::XStock24x5
+            | Self::NyseArca23x5
+            | Self::AlpacaEquity24x5 => step_seconds >= SECONDS_PER_DAY,
         }
     }
 }
@@ -1673,6 +1746,7 @@ pub fn run_dataset_qa_with_policy(
 ) -> DatasetQaReport {
     let gap_detection = GapDetectionStatus::resolve(timeframe, calendar);
     let granularity = timeframe_granularity(timeframe);
+    let step = parse_timeframe(timeframe);
     let moves = relative_moves(bars);
     let spike_detection = resolve_spike_band(&moves, qa_policy);
     let spike_band = match spike_detection {
@@ -1748,7 +1822,7 @@ pub fn run_dataset_qa_with_policy(
         }
 
         if let Some(current) = instant {
-            match calendar.verdict_at(current, granularity) {
+            match calendar.verdict_for_bar(current, granularity, step) {
                 CalendarVerdict::Expected => {}
                 CalendarVerdict::Weekend { weekday } => findings.push(
                     Some(index),

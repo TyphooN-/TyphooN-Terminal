@@ -150,11 +150,9 @@ pub(super) fn spawn_background_refresh(
                         last_regsho_refresh = Some(std::time::Instant::now());
                     }
 
-                    // Trading halts / LULD pauses — short cadence while a US session
-                    // could be live, but a halt cannot post overnight or on weekends,
-                    // so back the poll off hard then (the every-2-min weekend refresh
-                    // was pure waste). Coarse, clock-free, holiday-blind — good enough
-                    // to gate a poll.
+                    // Regulatory halts can occur in the new exchange overnight
+                    // session. Poll faster during scheduled exchange hours;
+                    // this is not a guarantee of the RSS feed's live coverage.
                     let halt_cadence = if typhoon_engine::core::market_session::us_equities_extended_session_possible(
                         ::time::OffsetDateTime::now_utc(),
                     ) {

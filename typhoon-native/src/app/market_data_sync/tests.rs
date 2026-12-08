@@ -88,22 +88,16 @@ fn broad_scan_slot_floor_amortizes_full_tilt_but_leaves_balanced_unchanged() {
 }
 
 #[test]
-fn market_status_is_idle_only_for_closed_and_overnight() {
-    // Idle = no live regular session; adaptive backoff engages only here.
-    assert!(market_status_is_idle("US equities CLOSED · opens in 6h"));
-    assert!(market_status_is_idle(
-        "US equities OVERNIGHT · next pre-market in 5h 44m"
-    ));
-    // Live regular sessions and an unfetched clock read not-idle (backoff
-    // bypassed → fast resync).
-    assert!(!market_status_is_idle("US equities OPEN · closes in 5h 0m"));
-    assert!(!market_status_is_idle(
-        "US equities PRE-MARKET · Core in 55m"
-    ));
-    assert!(!market_status_is_idle(
-        "US equities AFTER-HOURS · closes in 3h 0m"
-    ));
-    assert!(!market_status_is_idle(""));
+fn equity_sync_backs_off_in_the_exchange_pause_but_not_nms_overnight() {
+    let idle = |stamp| {
+        equity_sync_market_is_idle(typhoon_engine::core::datetime::parse_rfc3339(stamp).unwrap())
+    };
+    assert!(!idle("2026-12-08T00:59:59Z")); // late session
+    assert!(idle("2026-12-08T01:00:00Z")); // 20:00 ET, ATS only
+    assert!(idle("2026-12-08T01:59:59Z"));
+    assert!(!idle("2026-12-08T02:00:00Z")); // 21:00 ET, NMS overnight
+    assert!(!idle("2026-12-08T12:00:00Z")); // pre-market
+    assert!(idle("2026-12-12T02:00:00Z")); // Friday evening
 }
 
 #[test]

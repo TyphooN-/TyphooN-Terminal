@@ -13,7 +13,7 @@
 
 use typhoon_engine::broker::alpaca::Bar as EngineBar;
 use typhoon_engine::core::strategy_dataset::{
-    DatasetManifestInput, DatasetQaIssue, DatasetQaSeverity,
+    CalendarPolicy, DatasetManifestInput, DatasetQaIssue, DatasetQaSeverity,
 };
 use typhoon_engine::core::strategy_dataset_store::{
     DatasetPage, DatasetRecordSummary, MAX_LISTED_RECORDS, MAX_PAGE_BARS,
@@ -267,6 +267,9 @@ pub(crate) struct DatasetInspectorState {
     /// The one in-flight request. A reply for any other id is stale.
     pub(crate) pending: Option<u64>,
     pub(crate) status: String,
+    /// Explicit calendar for a newly materialized US equity chart. The chart's
+    /// provider name is not evidence of its overnight market-data feed.
+    pub(crate) equity_calendar_override: Option<CalendarPolicy>,
     /// Incrementally produced chart snapshot. At most one bounded chunk is
     /// allocated per frame; the chunks move into one worker job without a
     /// render-thread flatten/copy.

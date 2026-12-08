@@ -1,9 +1,21 @@
 use super::app_runtime_support::kraken_xstocks_session_status_now;
 use super::*;
 
+fn shows_us_equity_exchange_schedule(source: &str, symbol: &str) -> bool {
+    matches!(source, "alpaca" | "yahoo-chart" | "merged")
+        && !symbol.is_empty()
+        && symbol
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'-'))
+        && !symbol
+            .rsplit_once('.')
+            .is_some_and(|(_, suffix)| suffix.eq_ignore_ascii_case("EQ"))
+        && !typhoon_engine::core::news::is_crypto_symbol(symbol)
+}
+
 /// Colour for a market-session status string, shared by the Alpaca US-equities
-/// clock and the Kraken xStocks session so neither renders as plain white.
-/// Extended hours (pre-market / after-hours / xStocks overnight) trade with
+/// clock, exchange reference and Kraken xStocks session.
+/// Extended hours (pre-market / after-hours / overnight) trade with
 /// reduced liquidity — amber, distinct from a full regular session (green) and a
 /// hard CLOSED (red).
 ///
@@ -471,8 +483,8 @@ impl TyphooNApp {
                                 ui.label(egui::RichText::new(status_text).color(color).small());
                                 let active_session = self.charts.get(self.active_tab).and_then(|chart| {
                                     let chart_source = chart.primary_source;
-                                    let symbol = chart.symbol.split(':').next_back().unwrap_or("");
-                                    let normalized_symbol = normalize_market_data_symbol(symbol);
+                                    let symbol = bare_symbol_from_key(&chart.symbol);
+                                    let normalized_symbol = normalize_market_data_symbol(&symbol);
                                     let normalized_upper = normalized_symbol.to_ascii_uppercase();
                                     let bare_equity_symbol = normalized_upper
                                         .replace('/', "")
@@ -480,7 +492,7 @@ impl TyphooNApp {
                                         .to_string();
                                     let kraken_equity_pair = self.kraken_scrape_xstocks
                                         && (chart_source == "kraken-equities"
-                                            || normalized_upper.ends_with(".EQ")
+                                            || symbol.rsplit_once('.').is_some_and(|(_, suffix)| suffix.eq_ignore_ascii_case("EQ"))
                                             || self
                                                 .kraken_equity_universe_symbols
                                                 .iter()
@@ -497,9 +509,8 @@ impl TyphooNApp {
                                         && self.broker_connected
                                         && !self.market_clock_status.is_empty()
                                     {
-                                        // When Alpaca is the primary broker, an equity's
-                                        // session is the US regular-market clock it actually
-                                        // trades on — not the Kraken xStocks 24/5 wrapper.
+                                        // Show the primary Alpaca broker schedule, not
+                                        // the tokenized product's schedule.
                                         Some(self.market_clock_status.clone())
                                     } else if self.kraken_connected && kraken_equity_pair {
                                         // Kraken primary (or Alpaca clock unavailable):
@@ -513,6 +524,7 @@ impl TyphooNApp {
                                     } else if self.kraken_connected && kraken_crypto_pair {
                                         Some("24/7".to_string())
                                     } else if self.broker_connected && !self.market_clock_status.is_empty()
+                                        && shows_us_equity_exchange_schedule(chart_source, &symbol)
                                     {
                                         Some(self.market_clock_status.clone())
                                     } else {
@@ -521,11 +533,27 @@ impl TyphooNApp {
                                 });
                                 if let Some(session) = active_session {
                                     let session_color = session_status_color(&session);
-                                    ui.label(
-                                        egui::RichText::new(format!("[{}]", session))
+                                    let alpaca = session.strip_prefix("US equities ");
+                                    let label = match alpaca {
+                                        Some(status) => format!("[Alpaca 24/5 {status}]"),
+                                        None => format!("[{session}]"),
+                                    };
+                                    let chip = ui.label(
+                                        egui::RichText::new(label)
                                             .color(session_color)
                                             .small(),
                                     );
+                                    if alpaca.is_some() {
+                                        chip.on_hover_text("Indicative schedule for eligible Alpaca equities. Overnight orders require account and asset eligibility; ATS and exchange market data are separate.");
+                                    }
+                                }
+                                if self.charts.get(self.active_tab).is_some_and(|chart| {
+                                    shows_us_equity_exchange_schedule(chart.primary_source, &bare_symbol_from_key(&chart.symbol))
+                                }) {
+                                    let status = typhoon_engine::core::market_session::UsEquitySchedule::NyseArca23x5
+                                        .status_at(::time::OffsetDateTime::now_utc());
+                                    ui.label(egui::RichText::new(format!("[{status}]")).color(session_status_color(&status)).small())
+                                        .on_hover_text("Exchange reference schedule, not order availability. The NYSE Arca overnight session opens at 9 p.m. ET on eligible nights; the exchange pauses 8–9 p.m. ET Monday–Thursday.");
                                 }
                                 if self.kraken_connected {
                                     let kraken_balance = self.kraken_usd_equivalent_balance();
@@ -698,6 +726,19 @@ mod tests;
 mod session_colour_tests {
     use super::*;
     const EXTENDED: egui::Color32 = egui::Color32::from_rgb(255, 190, 60);
+
+    #[test]
+    fn exchange_reference_is_not_shown_for_other_market_types() {
+        assert!(shows_us_equity_exchange_schedule("alpaca", "AAPL"));
+        assert!(shows_us_equity_exchange_schedule("merged", "BRK.B"));
+        assert!(!shows_us_equity_exchange_schedule(
+            "kraken-equities",
+            "AAPL"
+        ));
+        assert!(!shows_us_equity_exchange_schedule("alpaca", "AAPL.EQ"));
+        assert!(!shows_us_equity_exchange_schedule("alpaca", "BTCUSD"));
+        assert!(!shows_us_equity_exchange_schedule("yahoo-chart", "ES=F"));
+    }
 
     #[test]
     fn session_colour_handles_alpaca_and_kraken_vocabularies() {

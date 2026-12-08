@@ -32,9 +32,8 @@ pub fn us_eastern_datetime(now_utc: ::time::OffsetDateTime) -> ::time::PlainDate
     utc_wall_time(now_utc) + ::time::SignedDuration::seconds(us_eastern_offset_seconds(now_utc))
 }
 
-/// The US-Eastern calendar date for a UTC instant (DST-aware). Shared by the
-/// session calculators and the SSR state machine so "today" always means the
-/// same trading date.
+/// The US-Eastern civil date for a UTC instant (DST-aware). An evening session
+/// can have a different trade date; use [`us_equity_trade_date`] for that.
 pub fn us_eastern_date(now_utc: ::time::OffsetDateTime) -> ::time::Date {
     us_eastern_datetime(now_utc).date()
 }
@@ -174,132 +173,290 @@ pub fn is_us_market_trading_day(date: ::time::Date) -> bool {
         && us_market_holiday(date).is_none()
 }
 
-/// Coarse, clock-free check for whether the US-equities *extended* session
-/// (pre-market 04:00 ET through after-hours 20:00 ET, Mon–Fri) could be live.
-/// Used to back off transient-data refreshers (trading halts / LULD) on weekends
-/// and overnight, where no new halt can post. Holiday-blind by design — a holiday
-/// just costs one extra coarse refresh — so it needs no broker clock and is safe
-/// to call from background threads.
-pub fn us_equities_extended_session_possible(now_utc: ::time::OffsetDateTime) -> bool {
-    use ::time::Weekday;
-    let et = utc_wall_time(now_utc)
-        + ::time::SignedDuration::seconds(us_eastern_offset_seconds(now_utc));
-    if matches!(et.weekday(), Weekday::Saturday | Weekday::Sunday) {
-        return false;
-    }
-    let minute_of_day = et.hour() as i64 * 60 + et.minute() as i64;
-    (4 * 60..20 * 60).contains(&minute_of_day)
+pub(super) const PRE: u32 = 4 * 60;
+pub(super) const CORE: u32 = 9 * 60 + 30;
+pub(super) const CORE_CLOSE: u32 = 16 * 60;
+pub(super) const EARLY_CORE_CLOSE: u32 = 13 * 60;
+const EARLY_LATE_CLOSE: u32 = 17 * 60;
+pub(super) const TRADE_DATE_END: u32 = 20 * 60;
+const ARCA_OVERNIGHT: u32 = 21 * 60;
+const ARCA_FIRST_TRADE_DATE: ::time::Date = ::time::macros::date!(2026 - 12 - 07);
+
+/// The scheduled windows for two different US-equity markets. This describes
+/// hours, not a halt feed, an order permission or a market-data entitlement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UsEquitySchedule {
+    /// NYSE Arca's reference exchange schedule. Overnight was added for the
+    /// Monday December 7, 2026 trade date, starting Sunday at 21:00 ET.
+    NyseArca23x5,
+    /// Eligible Alpaca equities: the ATS window bridges the 20:00–21:00 ET
+    /// exchange pause. This is distinct from Kraken's tokenized equities.
+    Alpaca24x5,
 }
 
-/// Session-aware status for the regular US-equities market clock (Alpaca
-/// `/v2/clock`). Five states: pre-market (4:00–9:30 ET), core/regular
-/// (9:30–16:00, Alpaca `is_open`), after-hours (16:00–20:00), OVERNIGHT
-/// (20:00–4:00 ET — the Blue Ocean ATS 24/5 session Alpaca shares with the
-/// Kraken xStocks overnight session, which runs only on the nights preceding a
-/// trading day, Sun–Thu → Mon–Fri), and CLOSED (weekends, holidays, and the
-/// overnight gap before a non-trading day). Alpaca's `is_open`/`next_open` give
-/// holiday and half-day accuracy for core hours; the pre-market, after-hours,
-/// and overnight overlays come from fixed ET boundaries plus the local
-/// trading-day calendar (Alpaca's clock can't distinguish overnight from
-/// fully-closed — both read `is_open=false`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UsEquityPhase {
+    Overnight,
+    PreMarket,
+    Core,
+    AfterHours,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UsEquitySession {
+    pub trade_date: ::time::Date,
+    pub phase: UsEquityPhase,
+    pub opens_at: ::time::OffsetDateTime,
+    pub closes_at: ::time::OffsetDateTime,
+    pub early_close: bool,
+}
+
+fn local_minute(local: ::time::PlainDateTime) -> u32 {
+    u32::from(local.hour()) * 60 + u32::from(local.minute())
+}
+
+fn trade_date_of(local: ::time::PlainDateTime) -> Option<::time::Date> {
+    if local_minute(local) >= TRADE_DATE_END {
+        local.date().next_day()
+    } else {
+        Some(local.date())
+    }
+}
+
+/// US-equities date bucket, rolling at 20:00 ET, not at UTC or ET midnight.
+/// A bucket may be a weekend, a holiday or a maintenance interval; this alone
+/// does not imply an open market. For an actual session use `session_at`.
+pub fn us_equity_trade_date(now_utc: ::time::OffsetDateTime) -> Option<::time::Date> {
+    trade_date_of(us_eastern_datetime(now_utc))
+}
+
+/// Holiday rule for the new schedules. Unlike the legacy dataset calendar,
+/// NYSE does not observe a Saturday New Year's Day on the preceding Friday.
+pub(super) fn extended_equity_holiday(date: ::time::Date) -> Option<&'static str> {
+    if date.month() == ::time::Month::December
+        && date.day() == 31
+        && date.weekday() == ::time::Weekday::Friday
+    {
+        return None;
+    }
+    us_market_holiday(date)
+}
+
+pub(super) fn extended_trading_day(date: ::time::Date) -> bool {
+    !matches!(
+        date.weekday(),
+        ::time::Weekday::Saturday | ::time::Weekday::Sunday
+    ) && extended_equity_holiday(date).is_none()
+}
+
+/// Common published US equity half-days, excluding full holidays at the caller.
+/// This is a recurring rule, not a feed of exceptional exchange closures.
+pub(super) fn equity_early_core_close(date: ::time::Date) -> bool {
+    use ::time::{Month, Weekday};
+    match (date.month(), date.day()) {
+        (Month::December, 24) => true,
+        (Month::July, 3) => date
+            .next_day()
+            .is_some_and(|fourth| !matches!(fourth.weekday(), Weekday::Saturday | Weekday::Sunday)),
+        (Month::November, 23..=29) => date.weekday() == Weekday::Friday,
+        _ => false,
+    }
+}
+
+fn eastern_boundary(date: ::time::Date, minute: u32) -> Option<::time::OffsetDateTime> {
+    let local = date
+        .with_hms((minute / 60) as u8, (minute % 60) as u8, 0)
+        .ok()?;
+    let guess = local.assume_utc();
+    // These session boundaries are outside the repeated/skipped local hour.
+    // Resolve each boundary in its own offset so a weekend countdown is elapsed time.
+    let offset = us_eastern_offset_seconds(guess.checked_add(::time::SignedDuration::hours(5))?);
+    guess.checked_sub(::time::SignedDuration::seconds(offset))
+}
+
+impl UsEquitySchedule {
+    fn overnight_start(self, trade_date: ::time::Date) -> Option<u32> {
+        match self {
+            Self::NyseArca23x5 if trade_date >= ARCA_FIRST_TRADE_DATE => Some(ARCA_OVERNIGHT),
+            Self::NyseArca23x5 => None,
+            Self::Alpaca24x5 => Some(TRADE_DATE_END),
+        }
+    }
+
+    /// Scheduled phase at an instant, using half-open windows in US Eastern.
+    /// The overnight phase is one window across midnight and belongs to the
+    /// following trade date, including when it opens on a holiday evening.
+    pub fn session_at(self, utc: ::time::OffsetDateTime) -> Option<UsEquitySession> {
+        use UsEquityPhase::{AfterHours, Core, Overnight, PreMarket};
+        let local = us_eastern_datetime(utc);
+        let minute = local_minute(local);
+        let trade_date = trade_date_of(local)?;
+        if !extended_trading_day(trade_date) {
+            return None;
+        }
+        let early_close = equity_early_core_close(trade_date);
+        let (core_close, day_close) = if early_close {
+            (EARLY_CORE_CLOSE, EARLY_LATE_CLOSE)
+        } else {
+            (CORE_CLOSE, TRADE_DATE_END)
+        };
+        let (phase, open_date, open, close) = if !(PRE..TRADE_DATE_END).contains(&minute) {
+            let open = self.overnight_start(trade_date)?;
+            if minute >= TRADE_DATE_END && minute < open {
+                return None;
+            }
+            (Overnight, trade_date.previous_day()?, open, PRE)
+        } else if minute < CORE {
+            (PreMarket, trade_date, PRE, CORE)
+        } else if minute < core_close {
+            (Core, trade_date, CORE, core_close)
+        } else if minute < day_close {
+            (AfterHours, trade_date, core_close, day_close)
+        } else {
+            return None;
+        };
+        Some(UsEquitySession {
+            trade_date,
+            phase,
+            opens_at: eastern_boundary(open_date, open)?,
+            closes_at: eastern_boundary(trade_date, close)?,
+            early_close,
+        })
+    }
+
+    fn first_open(self, trade_date: ::time::Date) -> Option<::time::OffsetDateTime> {
+        match self.overnight_start(trade_date) {
+            Some(minute) => eastern_boundary(trade_date.previous_day()?, minute),
+            None => eastern_boundary(trade_date, PRE),
+        }
+    }
+
+    /// First opening of a trade date after a closed instant. A broker's known
+    /// next core date may rule out a locally scheduled day (e.g. a one-off closure).
+    pub(super) fn next_open_after(
+        self,
+        utc: ::time::OffsetDateTime,
+        earliest_trade_date: Option<::time::Date>,
+    ) -> Option<::time::OffsetDateTime> {
+        let mut date = us_eastern_date(utc);
+        if let Some(earliest) = earliest_trade_date {
+            date = date.max(earliest);
+        }
+        for _ in 0..14 {
+            if extended_trading_day(date) {
+                let first = self.first_open(date)?;
+                if first > utc {
+                    return Some(first);
+                }
+            }
+            date = date.next_day()?;
+        }
+        None
+    }
+
+    /// Human-readable schedule for the exchange reference clock.
+    pub fn status_at(self, utc: ::time::OffsetDateTime) -> String {
+        let label = match self {
+            Self::NyseArca23x5 => "NYSE Arca 23/5",
+            Self::Alpaca24x5 => "Alpaca 24/5",
+        };
+        let session = self.session_at(utc);
+        let next_open = if session.is_none() {
+            self.next_open_after(utc, None)
+        } else {
+            None
+        };
+        format_equity_status(label, session, next_open, utc)
+    }
+}
+
+fn format_equity_status(
+    label: &str,
+    session: Option<UsEquitySession>,
+    next_open: Option<::time::OffsetDateTime>,
+    now: ::time::OffsetDateTime,
+) -> String {
+    if let Some(session) = session {
+        let description = match session.phase {
+            UsEquityPhase::Overnight => "OVERNIGHT · next pre-market in",
+            UsEquityPhase::PreMarket => "PRE-MARKET · Core in",
+            UsEquityPhase::Core => "OPEN · closes in",
+            UsEquityPhase::AfterHours => "AFTER-HOURS · closes in",
+        };
+        return format!(
+            "{label} {description} {}",
+            format_session_countdown(session.closes_at - now)
+        );
+    }
+    match next_open {
+        Some(open) => format!(
+            "{label} CLOSED · opens in {}",
+            format_session_countdown(open - now)
+        ),
+        None => format!("{label} CLOSED"),
+    }
+}
+
+/// Can a US exchange session be active? Used for the regulatory halt/LULD
+/// poll, not to infer a broker's 24/5 eligibility or a Rule 201 trigger.
+pub fn us_equities_extended_session_possible(now_utc: ::time::OffsetDateTime) -> bool {
+    UsEquitySchedule::NyseArca23x5.session_at(now_utc).is_some()
+}
+
+/// Alpaca's `/v2/clock` describes core hours. Overlay Alpaca's own 24/5
+/// schedule for informational use without turning that clock into permission
+/// to trade an individual security or conflating it with the 23/5 exchange.
 pub fn us_equities_session_status_at(
     now_utc: ::time::OffsetDateTime,
     is_open: bool,
     next_open: Option<::time::OffsetDateTime>,
     next_close: Option<::time::OffsetDateTime>,
 ) -> String {
-    let now_et = utc_wall_time(now_utc)
-        + ::time::SignedDuration::seconds(us_eastern_offset_seconds(now_utc));
-    let weekday = now_et.weekday();
-    let minute_of_day = now_et.hour() as i64 * 60 + now_et.minute() as i64;
-    const PRE: i64 = 4 * 60;
-    const CORE: i64 = 9 * 60 + 30;
-    const AFTER: i64 = 16 * 60;
-    const CLOSE: i64 = 20 * 60;
-    let day_start = now_et.date().with_hms(0, 0, 0).ok().unwrap_or(now_et);
-    let et_date_of = |dt: ::time::OffsetDateTime| {
-        (utc_wall_time(dt) + ::time::SignedDuration::seconds(us_eastern_offset_seconds(dt))).date()
-    };
-
-    // Core hours are authoritative from Alpaca's clock (covers holidays and
-    // early-close half-days that fixed ET boundaries would miss).
+    let schedule = UsEquitySchedule::Alpaca24x5;
+    let session = schedule.session_at(now_utc);
     if is_open {
-        let target = next_close
-            .map(|nc| nc - now_utc)
-            .unwrap_or_else(|| (day_start + ::time::SignedDuration::minutes(AFTER)) - now_et);
-        return format!(
-            "US equities OPEN · closes in {}",
-            format_session_countdown(target)
-        );
-    }
-
-    // A regular trading day still has its core open ahead ⇒ Alpaca's next_open is
-    // on today's ET date. This separates a normal weekday from weekends/holidays
-    // without shipping a local holiday table.
-    let core_opens_today = next_open.is_some_and(|o| et_date_of(o) == now_et.date());
-
-    if core_opens_today && (PRE..CORE).contains(&minute_of_day) {
-        let target = next_open
-            .map(|o| o - now_utc)
-            .unwrap_or_else(|| (day_start + ::time::SignedDuration::minutes(CORE)) - now_et);
-        return format!(
-            "US equities PRE-MARKET · Core in {}",
-            format_session_countdown(target)
-        );
-    }
-
-    let is_weekday = !matches!(weekday, ::time::Weekday::Saturday | ::time::Weekday::Sunday);
-    if is_weekday && !core_opens_today && (AFTER..CLOSE).contains(&minute_of_day) {
-        let target = (day_start + ::time::SignedDuration::minutes(CLOSE)) - now_et;
-        return format!(
-            "US equities AFTER-HOURS · closes in {}",
-            format_session_countdown(target)
-        );
-    }
-
-    // Overnight (20:00–04:00 ET): Alpaca runs a 24/5 overnight session on the
-    // Blue Ocean ATS — the same venue and hours the Kraken xStocks overnight
-    // session tracks — on the nights preceding a trading day (Sun–Thu → Mon–Fri).
-    // The evening block (20:00–24:00) leads into tomorrow; the early block
-    // (00:00–04:00) leads into today. A weekend or holiday gap (the target day
-    // doesn't trade) stays CLOSED, matching the Kraken path: the Blue Ocean
-    // session pauses with the US venues. Synthesized from ET boundaries and the
-    // local trading-day calendar because `is_open`/`next_open` can't tell
-    // overnight from truly-closed (both read `is_open=false`).
-    let today = now_et.date();
-    let overnight_into_today = minute_of_day < PRE && is_us_market_trading_day(today);
-    let overnight_into_tomorrow =
-        minute_of_day >= CLOSE && today.next_day().is_some_and(is_us_market_trading_day);
-    if overnight_into_today || overnight_into_tomorrow {
-        let next_pre_market = if overnight_into_today {
-            day_start + ::time::SignedDuration::minutes(PRE)
-        } else {
-            day_start + ::time::SignedDuration::minutes(PRE) + ::time::SignedDuration::days(1)
+        let close = next_close.filter(|close| *close > now_utc).or_else(|| {
+            session
+                .filter(|s| s.phase == UsEquityPhase::Core)
+                .map(|s| s.closes_at)
+        });
+        return match close {
+            Some(close) => format!(
+                "US equities OPEN · closes in {}",
+                format_session_countdown(close - now_utc)
+            ),
+            None => "US equities OPEN".to_string(),
         };
-        return format!(
-            "US equities OVERNIGHT · next pre-market in {}",
-            format_session_countdown(next_pre_market - now_et)
-        );
     }
 
-    let target = match next_open {
-        Some(o) => {
-            // Closed state opens at 04:00 ET pre-market on the next valid trading
-            // day, not at Alpaca's 09:30 core open.
-            let o_et =
-                utc_wall_time(o) + ::time::SignedDuration::seconds(us_eastern_offset_seconds(o));
-            let pre_et = o_et.date().with_hms(4, 0, 0).ok().unwrap_or(o_et);
-            pre_et - now_et
+    let next_open = next_open.filter(|open| *open > now_utc);
+    let next_core_date = next_open.map(us_eastern_date);
+    let session = session.and_then(|mut session| {
+        match session.phase {
+            UsEquityPhase::Core => return None, // the broker said core is closed
+            UsEquityPhase::AfterHours => {
+                if next_core_date == Some(session.trade_date) {
+                    return None;
+                }
+            }
+            UsEquityPhase::PreMarket | UsEquityPhase::Overnight => {
+                if next_core_date.is_some_and(|date| date > session.trade_date) {
+                    return None;
+                }
+                if session.phase == UsEquityPhase::PreMarket
+                    && let Some(open) = next_open
+                {
+                    session.closes_at = open;
+                }
+            }
         }
-        None => {
-            (day_start + ::time::SignedDuration::minutes(PRE) + ::time::SignedDuration::days(1))
-                - now_et
-        }
-    };
-    format!(
-        "US equities CLOSED · opens in {}",
-        format_session_countdown(target)
-    )
+        Some(session)
+    });
+    let reopen = session
+        .is_none()
+        .then(|| schedule.next_open_after(now_utc, next_core_date))
+        .flatten();
+    format_equity_status("US equities", session, reopen, now_utc)
 }
 
 #[cfg(test)]
@@ -354,6 +511,25 @@ mod tests {
     }
 
     #[test]
+    fn equity_half_day_shortens_core_and_late_but_not_overnight() {
+        for schedule in [UsEquitySchedule::NyseArca23x5, UsEquitySchedule::Alpaca24x5] {
+            let session = |utc| schedule.session_at(at(utc));
+            let night = session("2027-11-26T02:00:00Z").unwrap();
+            assert_eq!(night.trade_date, d("2027-11-26"));
+            assert_eq!(night.phase, UsEquityPhase::Overnight);
+            assert_eq!(night.closes_at, at("2027-11-26T09:00:00Z"));
+            assert_eq!(
+                session("2027-11-26T17:59:59Z").unwrap().phase,
+                UsEquityPhase::Core
+            );
+            let late = session("2027-11-26T18:00:00Z").unwrap();
+            assert_eq!(late.phase, UsEquityPhase::AfterHours);
+            assert_eq!(late.closes_at, at("2027-11-26T22:00:00Z"));
+            assert!(session("2027-11-26T22:00:00Z").is_none());
+        }
+    }
+
+    #[test]
     fn extended_session_possible_is_weekday_0400_to_2000_et() {
         // 2026-06-08 Mon (EDT, UTC-4). Window is 04:00–20:00 ET.
         assert!(!us_equities_extended_session_possible(at(
@@ -375,6 +551,29 @@ mod tests {
         assert!(!us_equities_extended_session_possible(at(
             "2026-06-07T17:00:00Z"
         ))); // Sun 13:00 ET
+    }
+
+    #[test]
+    fn exchange_halt_polling_tracks_the_23x5_rollout_and_pause() {
+        for (utc, expected) in [
+            ("2026-11-30T02:00:00Z", false), // Sunday 21:00 ET, before launch
+            ("2026-12-07T01:59:59Z", false), // Sunday 20:59:59 ET
+            ("2026-12-07T02:00:00Z", true),  // First Sunday 21:00 ET
+            ("2026-12-07T08:59:59Z", true),  // Monday 03:59:59 ET
+            ("2026-12-07T09:00:00Z", true),  // Monday 04:00 ET
+            ("2026-12-08T00:59:59Z", true),  // Monday 19:59:59 ET
+            ("2026-12-08T01:00:00Z", false), // Monday 20:00 ET
+            ("2026-12-08T02:00:00Z", true),  // Monday 21:00 ET
+            ("2026-12-12T01:00:00Z", false), // Friday 20:00 ET
+            ("2027-01-18T02:00:00Z", false), // Sunday before MLK Day
+            ("2027-01-19T02:00:00Z", true),  // Monday holiday evening into Tuesday
+        ] {
+            assert_eq!(
+                us_equities_extended_session_possible(at(utc)),
+                expected,
+                "{utc}"
+            );
+        }
     }
 
     #[test]
@@ -481,6 +680,34 @@ mod tests {
         assert!(
             holiday_noon.starts_with("US equities CLOSED"),
             "got {holiday_noon}"
+        );
+    }
+
+    #[test]
+    fn alpaca_countdown_targets_sunday_overnight_across_dst_change() {
+        // Saturday noon EST to Sunday 20:00 EDT is 31 elapsed hours, not
+        // 32 wall-clock hours and not the following Monday's pre-market.
+        assert_eq!(
+            us_equities_session_status_at(
+                at("2027-03-13T17:00:00Z"),
+                false,
+                Some(at("2027-03-15T13:30:00Z")),
+                None,
+            ),
+            "US equities CLOSED · opens in 1d 7h"
+        );
+    }
+
+    #[test]
+    fn alpaca_holiday_afternoon_is_closed_but_the_evening_can_trade() {
+        let next_core = Some(at("2027-11-26T14:30:00Z"));
+        assert_eq!(
+            us_equities_session_status_at(at("2027-11-25T22:00:00Z"), false, next_core, None),
+            "US equities CLOSED · opens in 3h 0m"
+        );
+        assert_eq!(
+            us_equities_session_status_at(at("2027-11-26T01:00:00Z"), false, next_core, None),
+            "US equities OVERNIGHT · next pre-market in 8h 0m"
         );
     }
 }

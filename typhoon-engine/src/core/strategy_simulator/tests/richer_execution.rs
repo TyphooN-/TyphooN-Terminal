@@ -80,6 +80,51 @@ fn fill_deserialization_defaults_legacy_currency_fields_to_parity() {
 }
 
 #[test]
+fn replay_queues_at_the_arca_pause_but_fills_on_the_alpaca_calendar() {
+    let minute = |utc| parse_rfc3339(utc).unwrap().unix_nanos_i64().unwrap();
+    let during_pause = minute("2026-12-08T01:01:00Z");
+    let exchange_reopen = minute("2026-12-08T02:00:00Z");
+    let stream = SymbolStream {
+        symbol: "aaa".into(),
+        bars: [during_pause - MINUTE_NS, during_pause, exchange_reopen]
+            .into_iter()
+            .map(|ns| SimBar {
+                open_time_ns: ns,
+                close_time_ns: ns + MINUTE_NS - 1,
+                open: 100.0,
+                high: 101.0,
+                low: 99.0,
+                close: 100.5,
+                volume: 1_000.0,
+            })
+            .collect(),
+    };
+    for (spec, expected) in [
+        (TradingCalendarSpec::nyse_arca_23x5(), exchange_reopen),
+        (TradingCalendarSpec::alpaca_equity_24x5(), during_pause),
+    ] {
+        let calendar = TradingCalendar::build(&spec).unwrap();
+        let instruments = InstrumentRegistry::build(&[
+            InstrumentSpec::plain("aaa", "USD").with_calendar(calendar)
+        ])
+        .unwrap();
+        let report = run(
+            ExecutionSettings {
+                instruments,
+                outside_session: OutsideSessionPolicy::Queue,
+                ..free_settings()
+            },
+            std::slice::from_ref(&stream),
+            &mut ScriptedStrategy::new(vec![(0, OrderSide::Buy, 1.0)]),
+        )
+        .unwrap();
+        assert!(report.rejections.is_empty());
+        assert_eq!(report.fills.len(), 1);
+        assert_eq!(report.fills[0].time_ns, expected);
+    }
+}
+
+#[test]
 fn closed_session_rejects_or_queues_without_an_out_of_session_fill() {
     let monday_open_ns = parse_rfc3339("2026-03-09T13:29:00Z")
         .unwrap()

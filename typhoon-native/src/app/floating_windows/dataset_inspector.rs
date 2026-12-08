@@ -30,18 +30,32 @@ const DATASET_ROW_HEIGHT: f32 = 18.0;
 
 /// Which dataset-side calendar policy a chart's bars should be judged under.
 ///
-/// Deliberately coarse and derived only from what the chart already knows.
-/// Getting this wrong produces noisy QA warnings, not wrong data — and the
-/// choice is recorded in the manifest, so a reader can see what was assumed.
-fn calendar_for_chart(symbol: &str, primary_source: &str) -> CalendarPolicy {
-    if primary_source == "kraken-futures" || typhoon_engine::core::news::is_crypto_symbol(symbol) {
+/// Keep legacy defaults; only use an extended equity calendar when selected
+/// explicitly. The chart cache doesn't prove the extent of its feed coverage.
+fn calendar_for_chart(
+    symbol: &str,
+    primary_source: &str,
+    equity_calendar_override: Option<CalendarPolicy>,
+) -> CalendarPolicy {
+    if primary_source == "kraken-futures"
+        || typhoon_engine::core::news::is_crypto_symbol(&bare_symbol_from_key(symbol))
+    {
         CalendarPolicy::Continuous24x7
     } else if primary_source == "kraken-equities" {
         CalendarPolicy::XStock24x5
     } else {
-        CalendarPolicy::UsEquityRegular
+        equity_calendar_override.unwrap_or(CalendarPolicy::UsEquityRegular)
     }
 }
+
+const EQUITY_CALENDAR_CHOICES: &[(Option<CalendarPolicy>, &str)] = &[
+    (None, "Chart default"),
+    (Some(CalendarPolicy::NyseArca23x5), "NYSE Arca 23/5"),
+    (
+        Some(CalendarPolicy::AlpacaEquity24x5),
+        "Alpaca equities 24/5",
+    ),
+];
 
 fn severity_color(severity: Option<DatasetQaSeverity>) -> Option<egui::Color32> {
     match severity {
@@ -143,7 +157,11 @@ impl TyphooNApp {
             // The chart draws whatever the merge layer produced; the honest
             // label for it is "as reported", not a claim of split adjustment.
             adjustment: AdjustmentPolicy::Raw,
-            calendar: calendar_for_chart(&symbol, source),
+            calendar: calendar_for_chart(
+                &symbol,
+                source,
+                self.dataset_inspector.equity_calendar_override,
+            ),
             qa_policy: DatasetQaPolicy::default(),
         };
 
@@ -259,6 +277,23 @@ impl TyphooNApp {
                         .clicked()
                     {
                         pending_build = true;
+                    }
+                    if self.charts.get(self.active_tab).is_some_and(|chart| {
+                        calendar_for_chart(&chart.symbol, chart.primary_source, None) == CalendarPolicy::UsEquityRegular
+                    }) {
+                        let choice = &mut self.dataset_inspector.equity_calendar_override;
+                        let label = EQUITY_CALENDAR_CHOICES.iter()
+                            .find_map(|(value, label)| (*value == *choice).then_some(*label))
+                            .unwrap_or("Chart default");
+                        egui::ComboBox::from_id_salt("dataset_inspector_equity_calendar")
+                            .selected_text(label)
+                            .show_ui(ui, |ui| {
+                                for &(value, label) in EQUITY_CALENDAR_CHOICES {
+                                    ui.selectable_value(choice, value, label);
+                                }
+                            })
+                            .response
+                            .on_hover_text("Calendar for new datasets. This checks bar timestamps; it does not enable a feed.");
                     }
                     if self.dataset_inspector.pending.is_some() {
                         ui.spinner();

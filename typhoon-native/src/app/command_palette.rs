@@ -270,29 +270,24 @@ impl TyphooNApp {
                 let _ = self.broker_tx.send(BrokerCmd::GetQuote { symbol: sym });
             }
             "CLOCK" => {
+                let exchange = typhoon_engine::core::market_session::UsEquitySchedule::NyseArca23x5
+                    .status_at(::time::OffsetDateTime::now_utc());
+                self.log
+                    .push_back(LogEntry::info(format!("Exchange schedule: {exchange}")));
                 if self.alpaca_enabled && self.broker_connected {
                     if self.market_clock_status.is_empty() {
                         self.log
-                            .push_back(LogEntry::info("Market clock: refreshing…"));
+                            .push_back(LogEntry::info("Alpaca schedule: refreshing…"));
                     } else {
                         self.log.push_back(LogEntry::info(format!(
-                            "Market clock: {} (refreshing)",
+                            "Alpaca schedule: {} (refreshing)",
                             self.market_clock_status
                         )));
                     }
                     let _ = self.broker_tx.send(BrokerCmd::GetMarketClock);
-                } else if !self.market_clock_status.is_empty() {
-                    self.log.push_back(LogEntry::info(format!(
-                        "Market clock: {}",
-                        self.market_clock_status
-                    )));
                 } else if self.kraken_enabled && self.kraken_connected {
                     self.log.push_back(LogEntry::info(
                         "Market clock: Kraken crypto trades 24/7; xStocks session status is shown in the toolbar",
-                    ));
-                } else {
-                    self.log.push_back(LogEntry::warn(
-                        "Connect Alpaca for the US-equities market clock",
                     ));
                 }
             }

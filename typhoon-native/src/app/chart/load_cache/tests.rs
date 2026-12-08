@@ -1,6 +1,36 @@
 use super::*;
 use typhoon_engine::core::datetime::TimestampExt;
 
+#[test]
+fn merge_reload_anchor_cannot_rescale_a_regular_bar_from_overnight() {
+    use typhoon_engine::core::datetime::parse_rfc3339;
+
+    let at = |utc| parse_rfc3339(utc).unwrap();
+    let mut chart = ChartState::new("AAPL", Timeframe::D1);
+    chart.primary_source = "merged";
+    chart.bars.push(Bar {
+        ts_ms: at("2026-12-07T05:00:00Z").unix_millis(),
+        open: 100.0,
+        high: 101.0,
+        low: 99.0,
+        close: 100.0,
+        volume: 1.0,
+    });
+    let event = at("2026-12-08T02:15:00Z");
+    assert!(!chart.apply_equity_live_quote_update(199.0, 201.0, 1.0, 1.0, event, event));
+    assert_eq!(chart.fresh_live_quote_mid_at(event), Some(200.0));
+    let mut log = VecDeque::new();
+    chart_apply_live_tick_anchor_at(&mut chart, &mut log, event);
+    assert_eq!(chart.bars[0].close, 100.0);
+    assert!(log.is_empty());
+
+    chart.timeframe = Timeframe::H1;
+    chart.bars[0].ts_ms = at("2026-12-08T02:00:00Z").unix_millis();
+    chart_apply_live_tick_anchor_at(&mut chart, &mut log, event);
+    assert_eq!(chart.bars[0].close, 200.0);
+    assert_eq!(log.len(), 1);
+}
+
 /// Run `passes` background loads of `symbol` [MN1] the way the MTF Grid fill does
 /// (a fresh temp chart and a throwaway log per pass) and return the last pass's bar
 /// count plus how many "No chart data found" warnings the passes built. Each

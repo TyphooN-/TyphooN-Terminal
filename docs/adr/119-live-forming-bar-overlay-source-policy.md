@@ -32,6 +32,12 @@ Live forming-bar UX is not owned by the deleted path. It is owned by provider-sp
 3. `BrokerMsg::KrakenEquityQuote` → `handle_kraken_equity_quote` → `ChartState::apply_live_quote_update`.
 4. `ChartState::apply_live_quote_update` stores live bid/ask, marks quote freshness/delay, and calls `apply_forming_price_update(mid)`.
 5. `ChartState::fresh_live_quote_mid` gates stale/wide-spread quotes before watchlist, MTF Grid, positions, and chart calculations treat them as current price.
+6. `BrokerMsg::AlpacaQuote` carries the provider event time. Only fresh quotes
+   and trades from the current exchange session can update L1; a WebSocket bar
+   is not an L1 tick. A quote or periodic equity snapshot can only fold into an
+   intraday bucket containing its event time. Daily and coarser candles accept
+   only core-session marks for their date range. Recomputing indicators cannot
+   bypass the quote's candle guard. See ADR-110 for feed coverage limits.
 
 Closed Kraken WS OHLC bars remain a separate persistence lane under ADR-099. Open/in-progress values are an in-memory UI overlay until the closed bar is available.
 

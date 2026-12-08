@@ -5,7 +5,7 @@ use typhoon_engine::broker::alpaca::{AlpacaBroker, SnapshotData};
 use typhoon_engine::broker::protocol::BrokerMsg;
 use typhoon_engine::core::cache::SqliteCache;
 use typhoon_engine::core::fundamentals;
-use typhoon_engine::core::watchlist::WatchlistRow;
+use typhoon_engine::core::watchlist::{WatchlistRow, extended_watchlist_change_pct};
 
 const ALPACA_SNAPSHOT_CONCURRENCY: usize = 4;
 const WATCHLIST_CACHE_FALLBACK_TIMEFRAMES: [&str; 6] =
@@ -123,30 +123,80 @@ fn apply_alpaca_snapshot(
     } else {
         0.0
     };
-    let ext_change_pct = if regular_session_open {
-        0.0
-    } else if snapshot.regular_close > 0.0 && (snapshot.last - snapshot.regular_close).abs() > 1e-10
-    {
-        (snapshot.last / snapshot.regular_close - 1.0) * 100.0
-    } else {
-        0.0
-    };
     *row = WatchlistRow {
         symbol: row.symbol.clone(),
         cache_key: row.symbol.clone(),
         last: snapshot.last,
+        last_price_at_ns: snapshot.last_trade_at_ns,
         prev_close: snapshot.prev_close,
         regular_close: snapshot.regular_close,
         change,
         change_pct,
         volume: snapshot.daily_volume,
-        ext_change_pct,
+        ext_change_pct: extended_watchlist_change_pct(
+            snapshot.last,
+            snapshot.regular_close,
+            regular_session_open,
+        ),
         live_bid: 0.0,
         live_ask: 0.0,
         live_bid_size: 0.0,
         live_ask_size: 0.0,
         live_quote_at: None,
     };
+    row.regular_close = row.regular_close_price().unwrap_or(0.0);
+}
+
+fn apply_yahoo_watchlist_price(
+    row: &mut WatchlistRow,
+    regular: (f64, i64),
+    extended: (f64, i64),
+    regular_session_open: bool,
+) {
+    let (reg_price, reg_time) = regular;
+    let (ext_price, ext_time) = extended;
+    let have_ext_price = ext_price.is_finite() && ext_price > 0.0;
+    let yahoo_last_time = if have_ext_price { ext_time } else { reg_time };
+    let yahoo_last_at_ns = (yahoo_last_time > 0)
+        .then_some(yahoo_last_time)
+        .and_then(|seconds| seconds.checked_mul(1_000_000_000));
+
+    if row.last > 0.0
+        && row
+            .last_price_at_ns
+            .is_some_and(|time| yahoo_last_at_ns.is_none_or(|yahoo_at| time >= yahoo_at))
+    {
+        // Yahoo can supply the reference close without replacing a fresher
+        // broker execution with its stale PRE/POST or regular-market last.
+        if row.prev_close > 0.0 {
+            row.change = row.last - row.prev_close;
+            row.change_pct = (row.last / row.prev_close - 1.0) * 100.0;
+        }
+        row.ext_change_pct =
+            extended_watchlist_change_pct(row.last, row.regular_close, regular_session_open);
+        return;
+    }
+    if have_ext_price {
+        row.last = ext_price;
+        row.last_price_at_ns = yahoo_last_at_ns;
+        if row.prev_close > 0.0 {
+            row.change = ext_price - row.prev_close;
+            row.change_pct = (ext_price / row.prev_close - 1.0) * 100.0;
+        }
+        // The latest print is useful on its own. The prior-close change is
+        // not a substitute for a comparison against the regular reference.
+        row.ext_change_pct =
+            extended_watchlist_change_pct(ext_price, row.regular_close, regular_session_open);
+    } else if reg_price > 0.0 && row.prev_close > 0.0 {
+        row.last = reg_price;
+        row.last_price_at_ns = yahoo_last_at_ns;
+        row.change = reg_price - row.prev_close;
+        row.change_pct = (reg_price / row.prev_close - 1.0) * 100.0;
+        row.ext_change_pct = 0.0;
+    } else if row.last <= 0.0 && reg_price > 0.0 {
+        row.last = reg_price;
+        row.last_price_at_ns = yahoo_last_at_ns;
+    }
 }
 
 pub fn spawn_watchlist_quotes_task(
@@ -165,7 +215,6 @@ pub fn spawn_watchlist_quotes_task(
             .iter()
             .map(|sym| typhoon_engine::core::watchlist::empty_watchlist_row(sym))
             .collect();
-
         let regular_session_open = if let Some(ref b) = broker {
             b.get_market_clock()
                 .await
@@ -300,32 +349,21 @@ pub fn spawn_watchlist_quotes_task(
                                 };
 
                                 // Use whichever extended price is available during active extended sessions.
-                                let ext_price = if pre_price > 0.0 {
-                                    pre_price
+                                let extended = if pre_price > 0.0
+                                    && (post_price <= 0.0 || pre_time >= post_time)
+                                {
+                                    (pre_price, pre_time)
                                 } else if post_price > 0.0 {
-                                    post_price
+                                    (post_price, post_time)
                                 } else {
-                                    0.0
+                                    (0.0, 0)
                                 };
-
-                                if ext_price > 0.0 && row.prev_close > 0.0 {
-                                    row.last = ext_price;
-                                    row.change = ext_price - row.prev_close;
-                                    row.change_pct = (ext_price / row.prev_close - 1.0) * 100.0;
-                                    // Ext% = change from regular close to ext price.
-                                    row.ext_change_pct = if reg_price > 0.0 {
-                                        (ext_price / reg_price - 1.0) * 100.0
-                                    } else {
-                                        row.change_pct
-                                    };
-                                } else if reg_price > 0.0 && row.prev_close > 0.0 {
-                                    // No ext hours — use Yahoo regular price (may be fresher than Alpaca).
-                                    row.last = reg_price;
-                                    row.change = reg_price - row.prev_close;
-                                    row.change_pct = (reg_price / row.prev_close - 1.0) * 100.0;
-                                } else if row.last <= 0.0 && reg_price > 0.0 {
-                                    row.last = reg_price;
-                                }
+                                apply_yahoo_watchlist_price(
+                                    row,
+                                    (reg_price, regular_time),
+                                    extended,
+                                    regular_session_open,
+                                );
                             }
                         }
                     }
@@ -378,6 +416,65 @@ mod tests {
     use super::*;
 
     #[test]
+    fn watchlist_keeps_newer_overnight_trade_but_allows_newer_yahoo_price() {
+        let mut row = typhoon_engine::core::watchlist::empty_watchlist_row("AAPL");
+        row.last = 106.0;
+        row.last_price_at_ns = Some(30_900_000_000);
+        row.prev_close = 99.0;
+        row.regular_close = 100.0;
+        apply_yahoo_watchlist_price(&mut row, (100.0, 10), (102.0, 30), false);
+        assert_eq!(row.last, 106.0);
+        assert_eq!(row.last_price_at_ns, Some(30_900_000_000));
+        assert_eq!(row.regular_close, 100.0);
+        assert!((row.ext_change_pct - 6.0).abs() < 1e-12);
+        apply_yahoo_watchlist_price(&mut row, (100.0, 10), (107.0, 40), false);
+        assert_eq!(row.last, 107.0);
+        assert_eq!(row.last_price_at_ns, Some(40_000_000_000));
+        assert!((row.ext_change_pct - 7.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn yahoo_extended_last_does_not_invent_a_regular_close() {
+        let mut row = typhoon_engine::core::watchlist::empty_watchlist_row("AAPL");
+        row.prev_close = 99.0;
+        apply_yahoo_watchlist_price(&mut row, (0.0, 0), (106.0, 20), false);
+        assert_eq!(row.last, 106.0);
+        assert_eq!(row.last_price_at_ns, Some(20_000_000_000));
+        assert_eq!(row.regular_close, 0.0);
+        assert_eq!(row.ext_change_pct, 0.0);
+
+        // Alpaca provided the regular reference; Yahoo only supplied a last.
+        row.regular_close = 100.0;
+        row.prev_close = 0.0;
+        apply_yahoo_watchlist_price(&mut row, (0.0, 0), (107.0, 30), false);
+        assert_eq!(row.last, 107.0);
+        assert!((row.ext_change_pct - 7.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn alpaca_watchlist_keeps_last_without_a_valid_regular_close() {
+        let mut row = typhoon_engine::core::watchlist::empty_watchlist_row("AAPL");
+        for regular_close in [0.0, f64::INFINITY] {
+            apply_alpaca_snapshot(
+                &mut row,
+                SnapshotData {
+                    symbol: "AAPL".to_string(),
+                    last: 106.0,
+                    last_trade_at_ns: Some(30_000_000_000),
+                    prev_close: 99.0,
+                    regular_close,
+                    daily_volume: 0.0,
+                },
+                false,
+            );
+            assert_eq!(row.last, 106.0);
+            assert_eq!(row.last_price_at_ns, Some(30_000_000_000));
+            assert_eq!(row.regular_close, 0.0);
+            assert_eq!(row.ext_change_pct, 0.0);
+        }
+    }
+
+    #[test]
     fn alpaca_snapshot_symbol_normalizes_supported_crypto_pairs_only() {
         assert_eq!(alpaca_snapshot_symbol("BTCUSD"), "BTC/USD");
         assert_eq!(alpaca_snapshot_symbol("ethusd"), "ETH/USD");
@@ -393,6 +490,7 @@ mod tests {
             SnapshotData {
                 symbol: "BTC/USD".to_string(),
                 last: 105.0,
+                last_trade_at_ns: None,
                 prev_close: 100.0,
                 daily_volume: 42.0,
                 regular_close: 102.0,

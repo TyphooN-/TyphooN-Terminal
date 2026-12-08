@@ -2717,6 +2717,9 @@ pub enum BrokerCmd {
 #[derive(Debug, Clone)]
 pub struct AlpacaQuoteData {
     pub symbol: String,
+    /// Provider time, not WebSocket receipt time. An un-timed value must not
+    /// be applied to the latest candle as though it were a current print.
+    pub event_at: Option<::time::OffsetDateTime>,
     pub bid: f64,
     pub ask: f64,
     pub bid_size: f64,
@@ -2807,7 +2810,7 @@ pub enum BrokerMsg {
     FilingContent(String), // fetched SEC filing document text
     FinnhubNewsResult(Vec<(String, String, String)>),
     /// Latest quote data.
-    Quote(String, f64, f64, f64), // symbol, bid, ask, last
+    Quote(String, f64, f64, f64, Option<::time::OffsetDateTime>), // symbol, bid, ask, mid, provider time
     /// Market clock status.
     MarketClock(String),
     /// Generic JSON results for various API calls.

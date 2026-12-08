@@ -1,4 +1,6 @@
 use super::*;
+use typhoon_engine::core::datetime::from_unix_millis;
+use typhoon_engine::core::market_session::us_equity_trade_date;
 
 /// GPU/CPU indicator computation for a chart viewport (ADR-125 Target 2). A native
 /// extension trait, not an inherent impl, because it drives the native `gpu_compute`
@@ -21,7 +23,8 @@ impl ChartIndicatorCompute for ChartState {
         // live quote already shown in the watchlist/position panels. Fold the fresh live
         // mid back into the last bar before either the incremental or full GPU path so a
         // reload cannot make the active forming candle jump backward until the next tick.
-        let live_quote_folded = self.fold_fresh_live_quote_into_forming_bar();
+        let live_quote_folded =
+            self.fold_fresh_live_quote_into_forming_bar(::time::OffsetDateTime::now_utc());
         if live_quote_folded && !forming_bar_dirty_at_entry {
             self.forming_bar_dirty = false;
         }
@@ -33,28 +36,12 @@ impl ChartIndicatorCompute for ChartState {
         // (KAMA, RSI, MACD, ATR, ...) intentionally fall through to the next
         // structural change (new closed bar) for full GPU dispatch.
         if forming_bar_dirty_at_entry && n > 1 {
-            let mut bars_mutated = false;
-            if let Some(last) = self.bars.last_mut() {
-                let mut close = last.close;
-
-                // When live quotes are present, fold the live mid into the forming bar so
-                // the candle grows with real-time data (prevents the stale/grey candle).
-                // Delayed quotes (iapi equities) are excluded: folding a stale delayed
-                // mid would fight the consolidated last the watchlist already folds in,
-                // decoupling the candle from the watchlist (see `fresh_live_quote_mid`).
-                let has_live_quotes =
-                    !self.live_quote_delayed && self.live_bid > 0.0 && self.live_ask > 0.0;
-                if has_live_quotes {
-                    let mid = (self.live_bid + self.live_ask) * 0.5;
-                    last.close = mid;
-                    last.high = last.high.max(mid);
-                    last.low = last.low.min(mid);
-                    close = mid;
-                    bars_mutated = true;
-                }
-
+            // Use the same guarded fold as the full/cache-reload path above.
+            // In particular, an extended price must never rewrite a core bar.
+            if let Some(last) = self.bars.last() {
+                let close = last.close;
                 if let Some(gpu) = gpu {
-                    let is_live = if has_live_quotes { 1.0 } else { 0.0 };
+                    let is_live = if live_quote_folded { 1.0 } else { 0.0 };
                     gpu.upload_forming_bar(
                         last.open as f32,
                         last.high as f32,
@@ -89,23 +76,33 @@ impl ChartIndicatorCompute for ChartState {
                     *last_ema = Some(close * k + prev * (1.0 - k));
                 }
             }
-            if bars_mutated {
-                self.mark_bars_mutated();
-            }
             self.forming_bar_dirty = false; // consumed
             return;
         }
 
-        self.bars_prev_daily_close = if matches!(
-            self.timeframe,
-            Timeframe::M1
-                | Timeframe::M5
-                | Timeframe::M15
-                | Timeframe::M30
-                | Timeframe::H1
-                | Timeframe::H4
-                | Timeframe::D1
-        ) {
+        let equity_intraday =
+            self.uses_us_equity_bars() && self.timeframe.group_rank() < Timeframe::D1.group_rank();
+        let vwap_session = |ts_ms| {
+            if equity_intraday
+                && let Some(date) = from_unix_millis(ts_ms).and_then(us_equity_trade_date)
+            {
+                return i64::from(date.to_julian_day());
+            }
+            ts_ms / 86_400_000
+        };
+        // A cached intraday close at a day boundary is not the exchange's
+        // regular close. Use the provider's separate reference when available.
+        self.bars_prev_daily_close = if !equity_intraday
+            && matches!(
+                self.timeframe,
+                Timeframe::M1
+                    | Timeframe::M5
+                    | Timeframe::M15
+                    | Timeframe::M30
+                    | Timeframe::H1
+                    | Timeframe::H4
+                    | Timeframe::D1
+            ) {
             self.bars.last().and_then(|last| {
                 let latest_day = last.ts_ms / 86_400_000;
                 self.bars
@@ -1116,13 +1113,14 @@ impl ChartIndicatorCompute for ChartState {
                         break 'vwap_gpu false;
                     }
 
-                    // Find day boundaries: indices where a new trading day starts
+                    // Segment on the same session key as the CPU implementation.
                     let mut day_starts: Vec<usize> = vec![0];
-                    for i in 1..n {
-                        let prev_day = self.bars[i - 1].ts_ms / 1000 / 86400;
-                        let curr_day = self.bars[i].ts_ms / 1000 / 86400;
+                    let mut prev_day = vwap_session(self.bars[0].ts_ms);
+                    for (i, bar) in self.bars.iter().enumerate().skip(1) {
+                        let curr_day = vwap_session(bar.ts_ms);
                         if curr_day != prev_day {
                             day_starts.push(i);
+                            prev_day = curr_day;
                         }
                     }
 
@@ -1191,8 +1189,9 @@ impl ChartIndicatorCompute for ChartState {
                     true
                 };
                 if !gpu_vwap_ok {
-                    // GPU VWAP failed — fall back to full CPU compute_vwap()
-                    let (vw, vu1, vu2, vu3, vl1, vl2, vl3) = compute_vwap(&self.bars);
+                    // GPU VWAP failed — fall back to the same sessions on CPU.
+                    let (vw, vu1, vu2, vu3, vl1, vl2, vl3) =
+                        compute_vwap_by_session(&self.bars, vwap_session);
                     self.vwap = vw;
                     self.vwap_upper1 = vu1;
                     self.vwap_upper2 = vu2;
@@ -1582,8 +1581,8 @@ impl ChartIndicatorCompute for ChartState {
         self.demand_zones = dz;
         // Auto Fibonacci (fractal-based swing detection, matching AutoFibonacci.mqh)
         self.compute_auto_fibonacci();
-        // VWAP (daily anchored)
-        let (vw, vu1, vu2, vu3, vl1, vl2, vl3) = compute_vwap(&self.bars);
+        // VWAP (trade-date anchored for US equity intraday bars)
+        let (vw, vu1, vu2, vu3, vl1, vl2, vl3) = compute_vwap_by_session(&self.bars, vwap_session);
         self.vwap = vw;
         self.vwap_upper1 = vu1;
         self.vwap_upper2 = vu2;

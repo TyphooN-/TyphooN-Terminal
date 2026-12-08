@@ -3978,30 +3978,30 @@ impl AlpacaBroker {
         let ask = parse_f64_value(&q["ap"]);
 
         // Latest trade can be the only useful price outside regular hours.
-        let t = &json["latestTrade"];
-        let trade_price = parse_f64_value(&t["p"]);
-        let trade_ts = t["t"].as_str().unwrap_or("");
-
-        let (final_bid, final_ask) = if bid > 0.0 && ask > 0.0 {
-            (bid, ask)
+        let trade = &json["latestTrade"];
+        let trade_price = parse_f64_value(&trade["p"]);
+        let (bid, ask, bid_size, ask_size, event) = if bid > 0.0 && ask > 0.0 {
+            (
+                bid,
+                ask,
+                parse_f64_value(&q["bs"]),
+                parse_f64_value(&q["as"]),
+                q,
+            )
         } else if trade_price > 0.0 {
-            (trade_price, trade_price)
+            (trade_price, trade_price, 0.0, 0.0, trade)
         } else {
-            (0.0, 0.0)
+            (0.0, 0.0, 0.0, 0.0, &serde_json::Value::Null)
         };
 
         LatestQuote {
             symbol: symbol.to_string(),
-            bid: final_bid,
-            ask: final_ask,
-            bid_size: parse_f64_value(&q["bs"]),
-            ask_size: parse_f64_value(&q["as"]),
-            spread: final_ask - final_bid,
-            timestamp: if trade_ts.is_empty() {
-                q["t"].as_str().unwrap_or("").to_string()
-            } else {
-                trade_ts.to_string()
-            },
+            bid,
+            ask,
+            bid_size,
+            ask_size,
+            spread: ask - bid,
+            timestamp: event["t"].as_str().unwrap_or("").to_string(),
         }
     }
 
@@ -4039,10 +4039,21 @@ impl AlpacaBroker {
         SnapshotData {
             symbol: symbol.to_string(),
             last,
+            last_trade_at_ns: Self::snapshot_last_trade_time(json, trade_price),
             prev_close,
             daily_volume,
             regular_close,
         }
+    }
+
+    fn snapshot_last_trade_time(snapshot: &serde_json::Value, price: f64) -> Option<i64> {
+        if price <= 0.0 || !price.is_finite() {
+            return None;
+        }
+        let stamp = snapshot["latestTrade"]["t"].as_str()?;
+        parse_rfc3339(stamp)
+            .ok()
+            .and_then(TimestampExt::unix_nanos_i64)
     }
 
     fn parse_crypto_snapshot_data(
@@ -4065,6 +4076,7 @@ impl AlpacaBroker {
         Ok(SnapshotData {
             symbol: symbol.to_string(),
             last,
+            last_trade_at_ns: Self::snapshot_last_trade_time(snap, trade_price),
             prev_close: parse_f64_value(&snap["prevDailyBar"]["c"]),
             daily_volume: parse_f64_value(&snap["dailyBar"]["v"]),
             regular_close,
@@ -4669,6 +4681,9 @@ pub struct LatestQuote {
 pub struct SnapshotData {
     pub symbol: String,
     pub last: f64,
+    /// Unix nanoseconds of the trade supplying `last`, never the daily bar's stamp.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_trade_at_ns: Option<i64>,
     pub prev_close: f64,
     pub daily_volume: f64,
     pub regular_close: f64, // Regular session close (dailyBar.c) — for extended hours change calc

@@ -10,6 +10,24 @@ use crate::drawing::{Drawing, LineStyle, TradeOverlay};
 use crate::indicators::HarmonicPattern;
 use crate::models::ChartCamera;
 use crate::types::{Bar, ChartType, Timeframe};
+use typhoon_engine::core::datetime::{TimestampExt, from_unix_millis};
+use typhoon_engine::core::market_session::{UsEquityPhase, UsEquitySchedule, UsEquitySession};
+
+struct EquityQuoteTime {
+    at: ::time::OffsetDateTime,
+    session: Option<UsEquitySession>,
+}
+
+impl EquityQuoteTime {
+    fn new(at: ::time::OffsetDateTime) -> Self {
+        // Current chart inputs are exchange feeds and Yahoo. The Alpaca ATS
+        // window doesn't imply any of those sources quote during the pause.
+        Self {
+            at,
+            session: UsEquitySchedule::NyseArca23x5.session_at(at),
+        }
+    }
+}
 
 /// All state for one chart viewport.
 pub struct ChartState {
@@ -73,6 +91,7 @@ pub struct ChartState {
     /// take precedence so the chart spread/last don't flip to the delayed snapshot
     /// while live ticks are flowing.
     pub live_quote_delayed: bool,
+    equity_quote_time: Option<EquityQuoteTime>,
     // Extended hours candle (pre/post market)
     pub ext_open: f64,
     pub ext_high: f64,
@@ -406,18 +425,32 @@ impl ChartState {
         self.live_depth_asks.clear();
         self.live_quote_at = None;
         self.live_quote_delayed = false;
+        self.equity_quote_time = None;
         self.prev_daily_close = 0.0;
         self.bars_prev_daily_close = 0.0;
     }
 
     pub fn fresh_live_quote_mid(&self) -> Option<f64> {
+        self.fresh_live_quote_mid_at(::time::OffsetDateTime::now_utc())
+    }
+
+    pub fn fresh_live_quote_mid_at(&self, now: ::time::OffsetDateTime) -> Option<f64> {
         // A *delayed* quote (Kraken iapi equities is always fetched delayed=true) is
         // not a real-time top-of-book: for a non-WS-tokenized xStock it can sit far
         // from the fresher consolidated last that the watchlist folds into the
         // forming bar, which is exactly the "chart bid/ask decoupled from watchlist"
         // desync. Only treat a streaming, real-time quote as the live mid; the
         // forming-bar close (fed by the watchlist) carries the price otherwise.
-        if self.live_quote_delayed {
+        if self.live_quote_delayed
+            || self.equity_quote_time.as_ref().is_some_and(|quote| {
+                let age = now - quote.at;
+                !(-::time::SignedDuration::seconds(2)..::time::SignedDuration::seconds(30))
+                    .contains(&age)
+                    || !quote
+                        .session
+                        .is_some_and(|s| s.opens_at <= now && now < s.closes_at)
+            })
+        {
             return None;
         }
         let fresh = self
@@ -538,6 +571,21 @@ impl ChartState {
         ask_size: f64,
         delayed: bool,
     ) -> bool {
+        if !self.record_live_quote(bid, ask, bid_size, ask_size, delayed) {
+            return false;
+        }
+        self.equity_quote_time = None;
+        self.fold_fresh_live_quote_into_forming_bar(::time::OffsetDateTime::now_utc())
+    }
+
+    fn record_live_quote(
+        &mut self,
+        bid: f64,
+        ask: f64,
+        bid_size: f64,
+        ask_size: f64,
+        delayed: bool,
+    ) -> bool {
         let mid = (bid + ask) * 0.5;
         if bid <= 0.0 || ask <= 0.0 || mid <= 0.0 || !bid.is_finite() || !ask.is_finite() {
             return false;
@@ -561,27 +609,137 @@ impl ChartState {
         }
         self.live_quote_at = Some(std::time::Instant::now());
         self.live_quote_delayed = delayed;
-        // A delayed quote (Kraken iapi equities is always delayed=true) is stored
-        // for reference but must not drive the forming candle: the consolidated
-        // last folded by the watchlist is fresher, and folding a stale delayed mid
-        // here is what decoupled the candle/bid/ask from the watchlist. Leave the
-        // forming bar to the watchlist path (which prefers row.last when the chart
-        // quote is delayed/stale — see handle_watchlist_quotes' realtime_fresh).
-        if delayed {
-            return false;
-        }
-        if self.ext_active {
-            return false;
-        }
-        if !Self::live_quote_mid_is_usable(bid, ask) {
-            return false;
-        }
-        self.apply_forming_price_update(mid)
+        true
     }
 
-    pub fn fold_fresh_live_quote_into_forming_bar(&mut self) -> bool {
-        self.fresh_live_quote_mid()
+    /// Keep an equity quote visible without letting it rewrite a candle for
+    /// another interval or overwrite the regular close outside core hours.
+    pub fn apply_equity_live_quote_update(
+        &mut self,
+        bid: f64,
+        ask: f64,
+        bid_size: f64,
+        ask_size: f64,
+        event_at: ::time::OffsetDateTime,
+        now: ::time::OffsetDateTime,
+    ) -> bool {
+        if self
+            .equity_quote_time
+            .as_ref()
+            .is_some_and(|previous| event_at < previous.at)
+            || !self.record_live_quote(bid, ask, bid_size, ask_size, false)
+        {
+            return false;
+        }
+        self.equity_quote_time = Some(EquityQuoteTime::new(event_at));
+        self.fold_fresh_live_quote_into_forming_bar(now)
+    }
+
+    /// Apply a dated equity snapshot without calling it a real-time L1 quote.
+    pub fn apply_equity_forming_price_update(
+        &mut self,
+        price: f64,
+        event_at: ::time::OffsetDateTime,
+        now: ::time::OffsetDateTime,
+    ) -> bool {
+        let snapshot = EquityQuoteTime::new(event_at);
+        let current = EquityQuoteTime::new(now);
+        event_at <= now
+            && snapshot.session == current.session
+            && self.equity_quote_matches_forming_bar(&snapshot)
+            && self.equity_quote_matches_forming_bar(&current)
+            && self.apply_forming_price_update(price)
+    }
+
+    fn equity_quote_matches_forming_bar(&self, quote: &EquityQuoteTime) -> bool {
+        let Some(bar) = self.bars.last() else {
+            return false;
+        };
+        if self.timeframe.group_rank() < Timeframe::D1.group_rank() {
+            // Intraday bar timestamps are bucket opens, not trade-date labels.
+            return quote.session.is_some()
+                && bar.ts_ms <= quote.at.unix_millis()
+                && quote.at.unix_millis()
+                    < bar
+                        .ts_ms
+                        .saturating_add(i64::from(self.timeframe.minutes()) * 60_000);
+        }
+        let core_date = quote
+            .session
+            .filter(|s| s.phase == UsEquityPhase::Core)
+            .map(|s| s.trade_date);
+        let (Some(trade_date), Some(bar_date)) =
+            (core_date, from_unix_millis(bar.ts_ms).map(|ts| ts.date()))
+        else {
+            return false;
+        };
+        // Provider-native daily/coarser bars already have date labels. Do not
+        // move them forward at 20:00 as if they were overnight trade timestamps.
+        match self.timeframe {
+            Timeframe::D1 => bar_date == trade_date,
+            Timeframe::W1 => {
+                bar_date <= trade_date
+                    && bar_date
+                        .checked_add(::time::SignedDuration::days(7))
+                        .is_some_and(|end| trade_date < end)
+            }
+            Timeframe::MN1 => {
+                bar_date.year() == trade_date.year() && bar_date.month() == trade_date.month()
+            }
+            _ => false,
+        }
+    }
+
+    pub fn fold_fresh_live_quote_into_forming_bar(&mut self, now: ::time::OffsetDateTime) -> bool {
+        if !self
+            .equity_quote_time
+            .as_ref()
+            .map_or(!self.ext_active, |quote| {
+                self.equity_quote_matches_current_bar(quote, now)
+            })
+        {
+            return false;
+        }
+        self.fresh_live_quote_mid_at(now)
             .is_some_and(|mid| self.apply_forming_price_update(mid))
+    }
+
+    fn equity_quote_matches_current_bar(
+        &self,
+        quote: &EquityQuoteTime,
+        now: ::time::OffsetDateTime,
+    ) -> bool {
+        self.equity_quote_matches_forming_bar(quote)
+            && self.equity_quote_matches_forming_bar(&EquityQuoteTime {
+                at: now,
+                session: quote.session,
+            })
+    }
+
+    /// Price anchor for a merged cache reload. The legacy 2-minute receipt
+    /// window for other markets must not bypass the timed equity candle gate.
+    pub fn live_tick_anchor_mid(&self, now: ::time::OffsetDateTime) -> Option<f64> {
+        if let Some(quote) = &self.equity_quote_time {
+            return if self.equity_quote_matches_current_bar(quote, now) {
+                self.fresh_live_quote_mid_at(now)
+            } else {
+                None
+            };
+        }
+        (!self.live_quote_delayed
+            && self.live_bid > 0.0
+            && self.live_ask > 0.0
+            && self
+                .live_quote_at
+                .is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(120)))
+        .then_some(0.5 * (self.live_bid + self.live_ask))
+    }
+
+    pub fn uses_us_equity_bars(&self) -> bool {
+        matches!(self.primary_source, "alpaca" | "merged" | "yahoo-chart")
+            && !typhoon_engine::core::news::is_crypto_symbol(&crate::types::bare_symbol_from_key(
+                &self.symbol,
+            ))
     }
 
     pub fn new(symbol: impl Into<String>, tf: Timeframe) -> Self {
@@ -620,6 +778,7 @@ impl ChartState {
             live_trade_is_buy: false,
             live_quote_at: None,
             live_quote_delayed: false,
+            equity_quote_time: None,
             ext_open: 0.0,
             ext_high: 0.0,
             ext_low: 0.0,

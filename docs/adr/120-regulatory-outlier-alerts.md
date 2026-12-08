@@ -94,9 +94,10 @@ normalized symbol) that covers every regulatory-alert symbol.
 
 Differences from the Reg SHO list:
 
-- **Transient, not daily.** Halts resolve intraday, so the background loop
-  re-fetches on a tight cadence (~2 min vs Reg SHO's 30 min) and **fully
-  replaces** the cached `trade_halt` rows each time — no smart as-of skip.
+- **Transient, not daily.** The background loop polls on a ~2 min cadence
+  during scheduled exchange sessions (including 23/5 overnight, ADR-110)
+  and ~30 min otherwise. Each successful poll replaces the cached halt rows.
+  The polling cadence does not attest to the RSS feed's timing or coverage.
 - **Resumed halts are dropped.** An entry with a published resumption trade time
   is no longer halted, so it is excluded; only currently-halted symbols carry a
   badge. An empty feed (all resolved) clears the rows.
@@ -147,10 +148,12 @@ Status of the remaining candidates (free sources only, per project policy):
   `purge_expired_ssr_alerts`. The native `tick_ssr_scan` (30s wall-clock
   gate) walks the watchlist's US-equity rows (`alpaca:` /
   `kraken-equities:` / `merged:` / `yahoo-chart:` cache keys; crypto and
-  futures excluded) during possible US extended sessions, logs a warning per
-  new trigger, and writes on a blocking worker; a once-per-ET-date purge
-  retires expired flags. Badges appear through the existing BG
-  `regulatory_alerts_by_symbol` refresh with zero extra UI plumbing.
+  futures excluded) only in core hours, and requires a timed mark from that
+  trade date's core session. After-hours and overnight prices cannot trigger
+  it, including stale prices still displayed at the open. Flags expire after
+  the following trading date, using the 20:00 ET roll to retire them. This is
+  a local estimate, not the official listing-market determination (see [SEC
+  staff Rule 201 FAQ](https://www.sec.gov/rules-regulations/staff-guidance/trading-markets-frequently-asked-questions-7)).
 - **SEC Fails-to-Deliver / FINRA daily short-sale volume** — free, public,
   machine-readable, but bulk + delayed (semi-monthly / T+1). **Decision:
   intentionally not a badge** — a T+1/semi-monthly datum rendered next to

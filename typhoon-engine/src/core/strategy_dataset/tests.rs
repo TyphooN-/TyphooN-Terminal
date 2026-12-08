@@ -1312,6 +1312,23 @@ fn xstock_daily_bars_are_judged_by_session_date_not_by_utc_clock_time() {
     );
 }
 
+#[test]
+fn extended_equity_qa_checks_bar_interval_overlap_not_just_start() {
+    let decode = |name| serde_json::from_value(serde_json::json!(name)).unwrap();
+    let arca = decode("nyse_arca_23x5");
+    let alpaca = decode("alpaca_equity_24x5");
+    let pause_start = [bar("2027-06-08T00:00:00Z", 10.0, 11.0, 9.5, 10.5, 100.0)];
+    let out_of_session = |policy, timeframe| {
+        has_issue(&run_dataset_qa(timeframe, policy, &pause_start), |issue| {
+            matches!(issue, DatasetQaIssue::UnexpectedSessionBar { .. })
+        })
+    };
+    assert!(out_of_session(arca, "1Hour")); // ends exactly at the 21:00 ET reopen
+    assert!(!out_of_session(arca, "4Hour")); // starts in the pause, overlaps trading
+    assert!(!out_of_session(alpaca, "1Hour")); // Alpaca ATS can trade at 20:00 ET
+    assert!(!out_of_session(arca, "1Day")); // daily bar is a session label
+}
+
 // ── QA: policy validation and bounds ───────────────────────────────
 
 #[test]

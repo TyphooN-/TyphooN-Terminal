@@ -393,6 +393,16 @@ impl TyphooNApp {
                     ui.add_space(6.0);
 
                     if uses_compact_controls {
+                        if self.order_broker == OrderBroker::Alpaca && self.alpaca_order_available()
+                        {
+                            ui.label(
+                                egui::RichText::new(
+                                    "This Alpaca ticket does not submit extended-hours orders.",
+                                )
+                                .weak()
+                                .small(),
+                            );
+                        }
                         self.render_compact_order_controls(ui);
                         ui.add_space(6.0);
                     }

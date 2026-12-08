@@ -8,7 +8,7 @@
 //!
 //! # What it reuses, and why
 //!
-//! The trading-*day* rule is [`CalendarPolicy`], the same versioned four-variant
+//! The trading-*day* rule is [`CalendarPolicy`], the same versioned
 //! family the dataset layer already judges bars against (§11.5). That is
 //! deliberate: a dataset whose weekend-candle QA said "this bar should not
 //! exist" and a simulator that happily traded it would be two calendars
@@ -26,7 +26,7 @@
 //! - Windows are stated in exchange-local minutes of day and may not wrap past
 //!   local midnight. A venue whose session crosses midnight is expressed as
 //!   [`SessionRule::PolicyOnly`] plus a policy that already knows the cycle —
-//!   which is exactly the xStocks 24×5 case.
+//!   such as NYSE Arca, Alpaca 24×5, and xStocks.
 //! - A single time zone per instrument. A venue that moved zones historically is
 //!   not representable, and is rejected by being unrepresentable rather than
 //!   approximated.
@@ -77,6 +77,8 @@ pub enum CalendarError {
     },
     /// Exchange-local windows against a policy that has no local-day structure.
     WindowsWithoutTradingDay,
+    /// The extended-equity policy already declares its own windows in Eastern.
+    ExtendedEquityRequiresPolicyOnlyEastern,
     TooManyExceptions {
         limit: usize,
         found: usize,
@@ -124,6 +126,8 @@ impl std::fmt::Display for CalendarError {
             ),
             Self::WindowsWithoutTradingDay => formatter
                 .write_str("exchange-local windows require a policy with a trading-day rule"),
+            Self::ExtendedEquityRequiresPolicyOnlyEastern => formatter
+                .write_str("extended US equity policies require US Eastern time and policy-only sessions"),
             Self::TooManyExceptions { limit, found } => write!(
                 formatter,
                 "{found} calendar exceptions exceeds the limit of {limit}"
@@ -276,8 +280,8 @@ fn fourth_thursday_of_november(year: i32) -> Option<::time::Date> {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum SessionRule {
-    /// The policy alone decides. Correct for a continuous venue, and for the
-    /// xStocks 24×5 cycle, whose intraday structure the policy already answers.
+    /// The policy alone decides. Correct for continuous venues and policies
+    /// that already define their own cross-midnight session windows.
     PolicyOnly,
     /// Trading is confined to `windows`, stated in the calendar's exchange-local
     /// clock, on any day the policy calls tradable.
@@ -313,7 +317,8 @@ pub struct TradingCalendarSpec {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CalendarException {
-    /// Exchange-local civil date; no UTC offset is baked into the exception.
+    /// Exchange-local civil date for legacy policies, or the trade date for
+    /// NYSE Arca and Alpaca 24×5. A full closure then includes the prior evening.
     #[serde(with = "crate::core::datetime::serde_date")]
     pub local_date: ::time::Date,
     pub source_record_id: String,
@@ -325,8 +330,9 @@ pub struct CalendarException {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum CalendarExceptionKind {
     Closed,
-    /// Published windows for this date. This represents both early closes and
-    /// open overrides and intentionally bypasses the rule-only day verdict.
+    /// Published windows for this date. For the new extended equity policies
+    /// these replace only daytime hours (04:00 ET onward), not the overnight
+    /// window. Only a full closure removes both parts of the trade date.
     SessionOverride {
         windows: Vec<LocalSessionWindow>,
     },
@@ -370,6 +376,55 @@ impl TradingCalendarSpec {
             session: SessionRule::PolicyOnly,
             exceptions: Vec::new(),
             exception_artifact_id: None,
+        }
+    }
+
+    pub fn nyse_arca_23x5() -> Self {
+        Self::extended_equity(CalendarPolicy::NyseArca23x5)
+    }
+
+    pub fn alpaca_equity_24x5() -> Self {
+        Self::extended_equity(CalendarPolicy::AlpacaEquity24x5)
+    }
+
+    fn extended_equity(policy: CalendarPolicy) -> Self {
+        Self {
+            policy,
+            time_zone: ExchangeTimeZone::UsEastern,
+            session: SessionRule::PolicyOnly,
+            exceptions: Vec::new(),
+            exception_artifact_id: None,
+        }
+    }
+
+    /// Daytime phase boundaries, excluding the overnight window. On a known
+    /// half-day the core bell moves; a published final close can still choose
+    /// where to end the late session. No date yields the ordinary windows.
+    pub(super) fn declared_daytime_windows(
+        &self,
+        trade_date: Option<::time::Date>,
+    ) -> Option<&[LocalSessionWindow]> {
+        use market_session::{CORE, CORE_CLOSE, EARLY_CORE_CLOSE, PRE, TRADE_DATE_END};
+        const EXTENDED: &[LocalSessionWindow] = &[
+            LocalSessionWindow::new(PRE, CORE),
+            LocalSessionWindow::new(CORE, CORE_CLOSE),
+            LocalSessionWindow::new(CORE_CLOSE, TRADE_DATE_END),
+        ];
+        const HALF_DAY: &[LocalSessionWindow] = &[
+            LocalSessionWindow::new(PRE, CORE),
+            LocalSessionWindow::new(CORE, EARLY_CORE_CLOSE),
+            LocalSessionWindow::new(EARLY_CORE_CLOSE, TRADE_DATE_END),
+        ];
+        match &self.session {
+            SessionRule::LocalWindows { windows, .. } => Some(windows),
+            SessionRule::PolicyOnly if self.policy.equity_schedule().is_some() => {
+                if trade_date.is_some_and(market_session::equity_early_core_close) {
+                    Some(HALF_DAY)
+                } else {
+                    Some(EXTENDED)
+                }
+            }
+            SessionRule::PolicyOnly => None,
         }
     }
 }
@@ -477,36 +532,54 @@ impl TradingCalendar {
         self.status_at(utc)
     }
 
-    /// The local minute a regular day stops, when the rule declares windows.
-    /// `None` for a policy-only calendar, which has no rule-declared close to
-    /// call an override "early" against.
+    /// The local minute a regular day stops, when the policy declares one.
     fn regular_close_minute(&self) -> Option<u32> {
-        match &self.spec.session {
-            SessionRule::PolicyOnly => None,
-            SessionRule::LocalWindows { windows, .. } => windows.last().map(|w| w.end_minute),
-        }
+        self.spec
+            .declared_daytime_windows(None)?
+            .last()
+            .map(|w| w.end_minute)
     }
 
     pub fn status_at(&self, utc: ::time::OffsetDateTime) -> SessionStatus {
         let local = self.spec.time_zone.local(utc);
+        let schedule = self.spec.policy.equity_schedule();
+        let exception_date = if schedule.is_some() {
+            let Some(date) = market_session::us_equity_trade_date(utc) else {
+                return SessionStatus::Closed(ClosedReason::OutsideWindow);
+            };
+            date
+        } else {
+            local.date()
+        };
         // Exceptions are validated unique and ascending by local date, so this
         // is a binary search rather than the linear scan a per-bar hot path
         // cannot afford at the 4096-exception bound.
         if let Ok(index) = self
             .spec
             .exceptions
-            .binary_search_by(|candidate| candidate.local_date.cmp(&local.date()))
+            .binary_search_by(|candidate| candidate.local_date.cmp(&exception_date))
         {
             // A published exception is the exchange's own statement about this
             // date and outranks every derived rule below, including the policy's
             // weekend and holiday verdicts.
-            return match &self.spec.exceptions[index].kind {
+            match &self.spec.exceptions[index].kind {
                 CalendarExceptionKind::Closed => {
-                    SessionStatus::Closed(ClosedReason::PublishedClosure)
+                    return SessionStatus::Closed(ClosedReason::PublishedClosure);
                 }
-                CalendarExceptionKind::SessionOverride { windows } => {
-                    status_in_windows(local, windows, self.regular_close_minute())
+                CalendarExceptionKind::SessionOverride { windows }
+                    if schedule.is_none()
+                        || (local.date() == exception_date
+                            && minute_of_day(local) >= market_session::PRE) =>
+                {
+                    return status_in_windows(local, windows, self.regular_close_minute());
                 }
+                CalendarExceptionKind::SessionOverride { .. } => {}
+            }
+        }
+        if let Some(session) = schedule.and_then(|schedule| schedule.session_at(utc)) {
+            return SessionStatus::Open {
+                minutes_since_open: (utc - session.opens_at).whole_minutes() as u32,
+                early_close: session.early_close,
             };
         }
         let granularity = match self.spec.session {
@@ -647,6 +720,13 @@ fn utc_from_nanos(utc_ns: i64) -> Option<::time::OffsetDateTime> {
 }
 
 fn validate_spec(spec: &TradingCalendarSpec) -> Result<(), CalendarError> {
+    let extended_equity = spec.policy.equity_schedule().is_some();
+    if extended_equity
+        && (spec.time_zone != ExchangeTimeZone::UsEastern
+            || spec.session != SessionRule::PolicyOnly)
+    {
+        return Err(CalendarError::ExtendedEquityRequiresPolicyOnlyEastern);
+    }
     if spec.exceptions.len() > MAX_CALENDAR_EXCEPTIONS {
         return Err(CalendarError::TooManyExceptions {
             limit: MAX_CALENDAR_EXCEPTIONS,
@@ -675,6 +755,14 @@ fn validate_spec(spec: &TradingCalendarSpec) -> Result<(), CalendarError> {
         }
         if let CalendarExceptionKind::SessionOverride { windows } = &exception.kind {
             validate_exception_windows(windows, index)?;
+            if extended_equity
+                && windows.iter().any(|window| {
+                    window.start_minute < market_session::PRE
+                        || window.end_minute > market_session::TRADE_DATE_END
+                })
+            {
+                return Err(CalendarError::InvalidException { index });
+            }
         }
         if index > 0 && spec.exceptions[index - 1].local_date > exception.local_date {
             return Err(CalendarError::ExceptionsOutOfOrder { index });

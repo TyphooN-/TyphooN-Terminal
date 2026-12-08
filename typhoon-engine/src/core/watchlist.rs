@@ -16,8 +16,11 @@ pub struct WatchlistRow {
     pub symbol: String,
     /// Full cache key for loading.
     pub cache_key: String,
-    /// Last close price.
+    /// Last display price, which may be from outside the regular session.
     pub last: f64,
+    /// Provider time of `last` in Unix nanoseconds, not a receipt time or bar label.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_price_at_ns: Option<i64>,
     /// Previous close (for change calculation).
     pub prev_close: f64,
     /// Current-day regular-session close (authoritative daily close, e.g.
@@ -32,7 +35,7 @@ pub struct WatchlistRow {
     pub change_pct: f64,
     /// Last bar volume.
     pub volume: f64,
-    /// Extended hours change % (pre/post market).
+    /// Extended-hours change against `regular_close`, or zero if unavailable.
     pub ext_change_pct: f64,
     /// Live bid from WS (0.0 when none or stale >30s).
     #[serde(default, skip)]
@@ -49,6 +52,36 @@ pub struct WatchlistRow {
     /// When the live quote arrived (for freshness check, same rule as charts).
     #[serde(default, skip)]
     pub live_quote_at: Option<std::time::Instant>,
+}
+
+impl WatchlistRow {
+    pub fn last_price_at(&self) -> Option<::time::OffsetDateTime> {
+        ::time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(self.last_price_at_ns?)).ok()
+    }
+
+    pub fn regular_close_price(&self) -> Option<f64> {
+        (self.regular_close.is_finite() && self.regular_close > 0.0).then_some(self.regular_close)
+    }
+
+    /// A displayable extended move backed by an actual regular-session reference.
+    pub fn extended_comparison_pct(&self) -> Option<f64> {
+        self.regular_close_price()?;
+        (self.last.is_finite()
+            && self.last > 0.0
+            && self.ext_change_pct.is_finite()
+            && self.ext_change_pct.abs() > 0.001)
+            .then_some(self.ext_change_pct)
+    }
+}
+
+/// Calculate the watchlist's off-hours comparison, or zero when unavailable.
+pub fn extended_watchlist_change_pct(last: f64, close: f64, regular_session_open: bool) -> f64 {
+    if regular_session_open || !(last.is_finite() && last > 0.0 && close.is_finite() && close > 0.0)
+    {
+        return 0.0;
+    }
+    let pct = (last / close - 1.0) * 100.0;
+    if pct.is_finite() { pct } else { 0.0 }
 }
 
 pub fn watchlist_row_from_raw_bars(
@@ -80,6 +113,7 @@ pub fn watchlist_row_from_raw_bars(
         symbol: symbol.to_string(),
         cache_key: cache_key.to_string(),
         last: last_bar.4,
+        last_price_at_ns: None,
         prev_close: prev_bar.4,
         // Offline cache fallback has no separate regular-session close.
         regular_close: 0.0,
@@ -100,6 +134,7 @@ pub fn empty_watchlist_row(symbol: &str) -> WatchlistRow {
         symbol: symbol.to_string(),
         cache_key: symbol.to_string(),
         last: 0.0,
+        last_price_at_ns: None,
         prev_close: 0.0,
         regular_close: 0.0,
         change: 0.0,
@@ -165,6 +200,20 @@ mod tests {
         assert_eq!(row.last, 0.0);
         assert_eq!(row.live_bid, 0.0);
         assert!(row.live_quote_at.is_none());
+    }
+
+    #[test]
+    fn extended_comparison_requires_a_valid_regular_close() {
+        let mut row = empty_watchlist_row("AAPL");
+        row.last = 106.0;
+        row.ext_change_pct = 6.0;
+        assert_eq!(row.extended_comparison_pct(), None);
+        row.regular_close = f64::INFINITY;
+        assert_eq!(row.extended_comparison_pct(), None);
+        row.regular_close = 100.0;
+        assert_eq!(row.extended_comparison_pct(), Some(6.0));
+        row.ext_change_pct = 0.0;
+        assert_eq!(row.extended_comparison_pct(), None);
     }
 
     #[test]

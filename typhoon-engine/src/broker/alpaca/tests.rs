@@ -447,6 +447,19 @@ fn parse_latest_quote_from_snapshot_uses_trade_when_quote_missing() {
 }
 
 #[test]
+fn latest_snapshot_quote_uses_the_book_time_not_a_newer_trade_time() {
+    let quote = AlpacaBroker::parse_latest_quote_from_snapshot(
+        "AAPL",
+        &json!({
+            "latestQuote": {"bp": 99.0, "ap": 101.0, "t": "2026-12-08T00:59:59Z"},
+            "latestTrade": {"p": 105.0, "t": "2026-12-08T02:00:01Z"},
+        }),
+    );
+    assert_eq!((quote.bid, quote.ask), (99.0, 101.0));
+    assert_eq!(quote.timestamp, "2026-12-08T00:59:59Z");
+}
+
+#[test]
 fn parse_crypto_latest_quote_accepts_string_numbers_and_missing_symbol_errors() {
     let quote = AlpacaBroker::parse_crypto_latest_quote(
         "BTC/USD",
@@ -1311,6 +1324,7 @@ fn snapshot_data_construction() {
     let snap = SnapshotData {
         symbol: "AAPL".to_string(),
         last: 178.50,
+        last_trade_at_ns: None,
         prev_close: 177.00,
         daily_volume: 45_000_000.0,
         regular_close: 178.25,
@@ -1319,6 +1333,39 @@ fn snapshot_data_construction() {
     // Change % = (last - prev_close) / prev_close
     let change_pct = (snap.last - snap.prev_close) / snap.prev_close * 100.0;
     assert!((change_pct - 0.847457).abs() < 0.001);
+}
+
+#[test]
+fn snapshot_keeps_overnight_execution_time_without_relabeling_daily_close() {
+    let at = "2026-12-08T02:15:00Z";
+    let mut json = serde_json::json!({
+        "latestTrade": { "p": 106.0, "t": at },
+        "dailyBar": { "c": 100.0, "t": "2026-12-07T05:00:00Z" }
+    });
+    let snapshot = AlpacaBroker::parse_snapshot_data("AAPL", &json);
+    assert_eq!(
+        snapshot.last_trade_at_ns,
+        parse_rfc3339(at).unwrap().unix_nanos_i64()
+    );
+    assert_eq!(snapshot.last, 106.0);
+    assert_eq!(snapshot.regular_close, 100.0);
+
+    json["latestTrade"]["p"] = serde_json::json!(0.0);
+    let fallback = AlpacaBroker::parse_snapshot_data("AAPL", &json);
+    assert_eq!(fallback.last, 100.0);
+    assert_eq!(fallback.last_trade_at_ns, None);
+}
+
+#[test]
+fn snapshot_orders_distinct_executions_within_one_second() {
+    let snapshot = |stamp| {
+        let json = serde_json::json!({"latestTrade": {"p": 106.0, "t": stamp}});
+        AlpacaBroker::parse_snapshot_data("AAPL", &json)
+    };
+    let early = snapshot("2026-12-08T02:15:00.900000001Z");
+    let late = snapshot("2026-12-08T02:15:00.900000002Z");
+    assert!(early.last_trade_at_ns.is_some());
+    assert!(early.last_trade_at_ns < late.last_trade_at_ns);
 }
 
 // ── aggregate_weekly_to_monthly ─────────────────────────────────

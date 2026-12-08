@@ -16,6 +16,7 @@ A native desktop trading terminal with full risk management and multi-timeframe 
 | **Harmonic Patterns** | 10 (Gartley, Butterfly, Bat, Crab, Shark, Cypher, 5-0, Alt Bat, Deep Crab, Three Drives) |
 | **Chart Types** | 5 (Candle, Heikin-Ashi, Line, OHLC Bars, Renko) |
 | **Data Sources** | Alpaca, Kraken Spot/xStocks, Kraken Futures (+ Yahoo Chart corroborator) |
+| **US Equity Sessions** | Separate [NYSE Arca 23/5 and Alpaca 24/5 schedules](docs/adr/110-market-session-status-xstocks-24-5-and-us-equities.md#us-equity-overnight-rollout), with explicit dataset and replay calendars. Feed coverage and order eligibility are separate. |
 | **Cost** | Free for personal use ([commercial licensing](COMMERCIAL.md) available) |
 
 ---

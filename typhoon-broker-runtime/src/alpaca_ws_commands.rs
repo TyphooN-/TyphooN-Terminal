@@ -207,6 +207,9 @@ pub fn parse_market_data_quotes(raw: &str) -> Vec<AlpacaQuoteData> {
     };
     let mut out = Vec::new();
     for item in &items {
+        let event_at = item["t"]
+            .as_str()
+            .and_then(|value| typhoon_engine::core::datetime::parse_rfc3339(value).ok());
         match item.get("T").and_then(|t| t.as_str()).unwrap_or("") {
             "q" => {
                 let sym = item
@@ -233,6 +236,7 @@ pub fn parse_market_data_quotes(raw: &str) -> Vec<AlpacaQuoteData> {
                     if bid > 0.0 || ask > 0.0 {
                         out.push(AlpacaQuoteData {
                             symbol: sym,
+                            event_at,
                             bid,
                             ask,
                             bid_size: bs,
@@ -259,6 +263,7 @@ pub fn parse_market_data_quotes(raw: &str) -> Vec<AlpacaQuoteData> {
                     if price > 0.0 {
                         out.push(AlpacaQuoteData {
                             symbol: sym,
+                            event_at,
                             bid: price,
                             ask: price,
                             bid_size: size,
@@ -268,29 +273,8 @@ pub fn parse_market_data_quotes(raw: &str) -> Vec<AlpacaQuoteData> {
                     }
                 }
             }
-            "b" => {
-                // Bars for robustness (OHLC updates from WS; use for confirmation / last)
-                let sym = item
-                    .get("S")
-                    .and_then(|s| s.as_str())
-                    .map(|s| s.to_string());
-                let c = item
-                    .get("c")
-                    .and_then(serde_json::Value::as_f64)
-                    .unwrap_or(0.0);
-                if let Some(sym) = sym {
-                    if c > 0.0 {
-                        out.push(AlpacaQuoteData {
-                            symbol: sym,
-                            bid: c,
-                            ask: c,
-                            bid_size: 0.0,
-                            ask_size: 0.0,
-                            last: Some(c),
-                        });
-                    }
-                }
-            }
+            // Bar timestamps label intervals, not the time of a quote/trade.
+            "b" => {}
             "error" => {
                 let code = item.get("code").and_then(|c| c.as_i64()).unwrap_or(0);
                 let msg = item.get("msg").and_then(|m| m.as_str()).unwrap_or("");
@@ -353,14 +337,24 @@ mod tests {
     fn parses_quote_and_trade_ticks_and_skips_control_frames() {
         use super::parse_market_data_quotes;
         // Quote
-        let qs = parse_market_data_quotes(r#"[{"T":"q","S":"HKIT","bp":0.28,"ap":0.29}]"#);
+        let qs = parse_market_data_quotes(
+            r#"[{"T":"q","S":"HKIT","bp":0.28,"ap":0.29,"t":"2026-12-08T02:15:00.123456789Z"}]"#,
+        );
         assert_eq!(qs.len(), 1);
         assert_eq!(qs[0].symbol, "HKIT");
+        assert_eq!(qs[0].event_at.unwrap().nanosecond(), 123_456_789);
         assert!((qs[0].bid - 0.28).abs() < 1e-9);
         // Trade
         let ts = parse_market_data_quotes(r#"[{"T":"t","S":"HKIT","p":0.285}]"#);
         assert_eq!(ts.len(), 1);
         assert_eq!(ts[0].last, Some(0.285));
+        assert_eq!(ts[0].event_at, None);
+        assert!(
+            parse_market_data_quotes(
+                r#"[{"T":"b","S":"HKIT","c":0.285,"t":"2026-12-08T02:15:00Z"}]"#
+            )
+            .is_empty()
+        );
         // Control
         assert!(parse_market_data_quotes(r#"[{"T":"success","msg":"authenticated"}]"#).is_empty());
         // Mixed: A has ask>0 so kept (per if bid>0 || ask>0); B good

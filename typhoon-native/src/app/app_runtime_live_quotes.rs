@@ -1,8 +1,138 @@
 use super::*;
 use typhoon_engine::core::datetime::TimestampExt;
 
+enum WatchlistLivePrice {
+    Mid,
+    EquityTrade {
+        price: Option<f64>,
+        at: ::time::OffsetDateTime,
+    },
+}
+
+fn apply_watchlist_live_price(row: &mut WatchlistRow, mid: f64, last: WatchlistLivePrice) {
+    use typhoon_engine::core::market_session::{UsEquityPhase, UsEquitySchedule};
+    use typhoon_engine::core::watchlist::extended_watchlist_change_pct;
+
+    let (price, at_ns, equity_extended) = match last {
+        WatchlistLivePrice::Mid => (mid, None, None),
+        // A quote supplies book state but not a new equity execution.
+        WatchlistLivePrice::EquityTrade { price: None, .. } => return,
+        WatchlistLivePrice::EquityTrade {
+            price: Some(price),
+            at,
+        } => {
+            let Some(at_ns) = at.unix_nanos_i64() else {
+                return;
+            };
+            if row
+                .last_price_at_ns
+                .is_some_and(|previous| previous > at_ns)
+            {
+                return;
+            }
+            let extended = UsEquitySchedule::NyseArca23x5
+                .session_at(at)
+                .is_some_and(|session| session.phase != UsEquityPhase::Core);
+            (price, Some(at_ns), Some(extended))
+        }
+    };
+    if !price.is_finite() || price <= 0.0 {
+        return;
+    }
+    row.last = price;
+    row.last_price_at_ns = at_ns;
+    if row.prev_close.is_finite() && row.prev_close > 0.0 {
+        row.change = price - row.prev_close;
+        row.change_pct = row.change / row.prev_close * 100.0;
+    }
+    if let Some(extended) = equity_extended {
+        row.ext_change_pct = extended_watchlist_change_pct(price, row.regular_close, !extended);
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn alpaca_watchlist_execution_updates_the_extended_comparison() {
+    use typhoon_engine::core::datetime::parse_rfc3339;
+    use typhoon_engine::core::watchlist::empty_watchlist_row;
+
+    let at = parse_rfc3339("2026-12-08T02:15:00.900Z").unwrap();
+    let mut row = empty_watchlist_row("AAPL");
+    row.last = 106.0;
+    row.prev_close = 99.0;
+    row.regular_close = 100.0;
+    row.ext_change_pct = 6.0;
+    let tick = |price, at| WatchlistLivePrice::EquityTrade { price, at };
+
+    apply_watchlist_live_price(&mut row, 98.0, tick(Some(98.0), at));
+    apply_watchlist_live_price(&mut row, 106.0, tick(None, at));
+    assert_eq!(row.last, 98.0);
+    assert_eq!(row.regular_close, 100.0);
+    assert!((row.extended_comparison_pct().unwrap() + 2.0).abs() < 1e-12);
+
+    let older = parse_rfc3339("2026-12-08T02:15:00.100Z").unwrap();
+    apply_watchlist_live_price(&mut row, 102.0, tick(Some(102.0), older));
+    assert_eq!(row.last, 98.0);
+    assert_eq!(row.last_price_at(), Some(at));
+
+    let core = parse_rfc3339("2026-12-08T14:30:00Z").unwrap();
+    apply_watchlist_live_price(&mut row, 105.0, tick(Some(105.0), core));
+    assert_eq!(row.last, 105.0);
+    assert_eq!(row.extended_comparison_pct(), None);
+}
+
+fn fresh_alpaca_event_time(
+    now: ::time::OffsetDateTime,
+    at: Option<::time::OffsetDateTime>,
+) -> Option<::time::OffsetDateTime> {
+    use ::time::SignedDuration;
+    use typhoon_engine::core::market_session::UsEquitySchedule;
+    let session = UsEquitySchedule::NyseArca23x5.session_at(now)?;
+    at.filter(|event| {
+        let age = now - *event;
+        (-SignedDuration::seconds(2)..SignedDuration::seconds(30)).contains(&age)
+            && session.opens_at <= *event
+            && *event < session.closes_at
+    })
+}
+
+#[cfg(test)]
+#[test]
+fn alpaca_live_price_requires_a_fresh_event_in_the_current_exchange_session() {
+    use typhoon_engine::core::datetime::parse_rfc3339;
+    let stamp = |utc| parse_rfc3339(utc).unwrap();
+    let now = stamp("2026-12-08T02:00:04Z");
+    assert!(fresh_alpaca_event_time(now, None).is_none());
+    for invalid in [
+        "2026-12-08T01:59:59Z",
+        "2026-12-08T02:00:07Z",
+        "2026-12-08T01:00:00Z",
+    ] {
+        assert!(
+            fresh_alpaca_event_time(now, Some(stamp(invalid))).is_none(),
+            "{invalid}"
+        );
+    }
+    let open = stamp("2026-12-08T02:00:00Z");
+    assert_eq!(fresh_alpaca_event_time(now, Some(open)), Some(open));
+    let clock_skew = stamp("2026-12-08T02:00:06Z");
+    assert_eq!(
+        fresh_alpaca_event_time(now, Some(clock_skew)),
+        Some(clock_skew)
+    );
+    let later = stamp("2026-12-08T02:00:30Z");
+    assert!(fresh_alpaca_event_time(later, Some(open)).is_none());
+}
+
 impl TyphooNApp {
-    pub(super) fn handle_broker_quote(&mut self, symbol: String, bid: f64, ask: f64, last: f64) {
+    pub(super) fn handle_broker_quote(
+        &mut self,
+        symbol: String,
+        bid: f64,
+        ask: f64,
+        last: f64,
+        event_at: Option<::time::OffsetDateTime>,
+    ) {
         self.log.push_back(LogEntry::info(format!(
             "{}: bid {} ask {} last {}",
             symbol,
@@ -14,7 +144,17 @@ impl TyphooNApp {
             return;
         }
 
-        let wanted = bare_symbol_from_key(&symbol)
+        let bare = bare_symbol_from_key(&symbol);
+        let now = ::time::OffsetDateTime::now_utc();
+        let at = fresh_alpaca_event_time(now, event_at);
+        let apply = |chart: &mut ChartState| {
+            if bare.contains('/') {
+                chart.apply_forming_price_update(last);
+            } else if let Some(at) = at {
+                chart.apply_equity_forming_price_update(last, at, now);
+            }
+        };
+        let wanted = bare
             .replace('/', "")
             .trim_end_matches(".EQ")
             .trim_end_matches(".eq")
@@ -22,15 +162,18 @@ impl TyphooNApp {
         if let Some(idxs) = self.chart_by_bare.get(&wanted) {
             for &i in idxs {
                 if let Some(chart) = self.charts.get_mut(i) {
-                    chart.apply_forming_price_update(last);
+                    apply(chart);
                 }
             }
         } else {
             // fallback fuzzy for legacy keys (rare)
             for chart in &mut self.charts {
                 let chart_sym = chart.symbol.replace('/', "").to_ascii_uppercase();
-                if chart_sym.contains(&wanted) || wanted.contains(&chart_sym) {
-                    chart.apply_forming_price_update(last);
+                if !wanted.is_empty()
+                    && !chart_sym.is_empty()
+                    && (chart_sym.contains(&wanted) || wanted.contains(&chart_sym))
+                {
+                    apply(chart);
                 }
             }
         }
@@ -42,6 +185,13 @@ impl TyphooNApp {
         &mut self,
         q: typhoon_engine::broker::protocol::AlpacaQuoteData,
     ) {
+        let now = ::time::OffsetDateTime::now_utc();
+        let Some(at) = fresh_alpaca_event_time(now, q.event_at) else {
+            // Delayed/replayed prints and closed-bar confirmations are not a
+            // fresh top of book. In particular, receipt after the pause does
+            // not make an older execution part of the new forming bar.
+            return;
+        };
         if (q.bid <= 0.0 && q.ask <= 0.0) || (!q.bid.is_finite() && !q.ask.is_finite()) {
             return;
         }
@@ -55,12 +205,19 @@ impl TyphooNApp {
         if let Some(idxs) = self.chart_by_bare.get(&wanted) {
             for &i in idxs {
                 if let Some(chart) = self.charts.get_mut(i) {
-                    chart.apply_live_quote_update(bid, ask, q.bid_size, q.ask_size, false);
+                    chart.apply_equity_live_quote_update(bid, ask, q.bid_size, q.ask_size, at, now);
                     // Rich L1: could store sizes in chart state if extended
                 }
             }
         }
-        self.apply_live_quote_to_watchlist(&wanted, bid, ask, q.bid_size, q.ask_size);
+        self.apply_live_quote_to_watchlist(
+            &wanted,
+            bid,
+            ask,
+            q.bid_size,
+            q.ask_size,
+            WatchlistLivePrice::EquityTrade { price: q.last, at },
+        );
         // High-volume L1 updates are state, not user-log events. Logging every
         // quote floods the ring buffer during the open, increases broker-drain
         // work, and buries real sync/rate-limit signals.
@@ -85,7 +242,14 @@ impl TyphooNApp {
                 }
             }
         }
-        self.apply_live_quote_to_watchlist(&wanted, bid, ask, bid_size, ask_size);
+        self.apply_live_quote_to_watchlist(
+            &wanted,
+            bid,
+            ask,
+            bid_size,
+            ask_size,
+            WatchlistLivePrice::Mid,
+        );
     }
 
     /// Rich L1 from Kraken WS v2 ticker. Uses bid/ask/sizes/last + 24h for richer view.
@@ -176,6 +340,7 @@ impl TyphooNApp {
             ask,
             t.bid_qty.unwrap_or(0.0),
             t.ask_qty.unwrap_or(0.0),
+            WatchlistLivePrice::Mid,
         );
         // Incremental trade volume from public Kraken trades to watchlist row (O(1))
         if t.volume_24h.unwrap_or(0.0) > 0.0 {
@@ -284,7 +449,14 @@ impl TyphooNApp {
         // keep the watchlist's own consolidated quote (handle_watchlist_quotes);
         // real-time WS L2 book ticks still flow via handle_kraken_book_quote_tick.
         if !weekend_closed && !ticker.delayed {
-            self.apply_live_quote_to_watchlist(&symbol, ticker.bid, ticker.ask, 0.0, 0.0);
+            self.apply_live_quote_to_watchlist(
+                &symbol,
+                ticker.bid,
+                ticker.ask,
+                0.0,
+                0.0,
+                WatchlistLivePrice::Mid,
+            );
         }
 
         tracing::debug!(
@@ -306,8 +478,9 @@ impl TyphooNApp {
         ask: f64,
         bid_size: f64,
         ask_size: f64,
+        last: WatchlistLivePrice,
     ) {
-        if bid <= 0.0 || ask <= 0.0 {
+        if bid <= 0.0 || ask <= 0.0 || !bid.is_finite() || !ask.is_finite() {
             return;
         }
         let mid = (bid + ask) * 0.5;
@@ -324,23 +497,24 @@ impl TyphooNApp {
                     || row_sym.contains(bare_symbol)
                     || bare_symbol.contains(&row_sym)
                 {
-                    row.live_bid = bid;
-                    row.live_ask = ask;
-                    if bid_size > 0.0 {
-                        row.live_bid_size = bid_size;
+                    // Alpaca's trade payload has synthetic bid/ask fields.
+                    // A print updates Last but does not replace the real book.
+                    if !matches!(
+                        &last,
+                        WatchlistLivePrice::EquityTrade { price: Some(_), .. }
+                    ) {
+                        row.live_bid = bid;
+                        row.live_ask = ask;
+                        if bid_size > 0.0 {
+                            row.live_bid_size = bid_size;
+                        }
+                        if ask_size > 0.0 {
+                            row.live_ask_size = ask_size;
+                        }
+                        row.live_quote_at = Some(now);
                     }
-                    if ask_size > 0.0 {
-                        row.live_ask_size = ask_size;
-                    }
-                    row.live_quote_at = Some(now);
 
-                    if row.prev_close > 0.0 {
-                        row.last = mid;
-                        row.change = mid - row.prev_close;
-                        row.change_pct = (row.change / row.prev_close) * 100.0;
-                    } else {
-                        row.last = mid;
-                    }
+                    apply_watchlist_live_price(row, mid, last);
                     self.watchlist_last_update_ts =
                         ::time::OffsetDateTime::now_utc().unix_timestamp();
                 }

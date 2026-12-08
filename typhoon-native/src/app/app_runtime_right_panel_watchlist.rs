@@ -214,10 +214,12 @@ impl TyphooNApp {
                             .unwrap_or(std::cmp::Ordering::Equal)
                     }),
                     5 => indices.sort_by(|&ia, &ib| {
-                        self.watchlist_rows[ia]
-                            .ext_change_pct
-                            .partial_cmp(&self.watchlist_rows[ib].ext_change_pct)
-                            .unwrap_or(std::cmp::Ordering::Equal)
+                        let extended_pct = |index: usize| {
+                            self.watchlist_rows[index]
+                                .extended_comparison_pct()
+                                .unwrap_or(0.0)
+                        };
+                        extended_pct(ia).total_cmp(&extended_pct(ib))
                     }),
                     6 => indices.sort_by(|&ia, &ib| {
                         self.watchlist_rows[ia]
@@ -281,18 +283,17 @@ impl TyphooNApp {
                 // Reg SHO status is shown inline (red ticker + "!!" badge) right
                 // after the symbol — a dedicated column does not fit the packed
                 // right panel without pushing Vol/buttons off the edge.
-                // Show the Ext% + Close columns only when there is extended-hours
-                // data. During pre/after/overnight the broker populates
-                // ext_change_pct; during CORE every row resets to 0, so the columns
-                // auto-hide and the value columns reclaim their space — matching the
-                // original "hide during CORE" intent without session plumbing. When
+                // Show Ext% + Close only when there is an extended-hours move with
+                // a regular-session reference. The columns auto-hide during CORE
+                // and the value columns reclaim their space. When
                 // shown, Close (regular-session close) sits beside Last so close vs
                 // last is visible; the value columns compress to keep Vol off the
                 // "+"/"x" buttons.
-                let show_ext = self
-                    .watchlist_sorted_indices
-                    .iter()
-                    .any(|&row_idx| self.watchlist_rows[row_idx].ext_change_pct.abs() > 0.001);
+                let show_ext = self.watchlist_sorted_indices.iter().any(|&row_idx| {
+                    self.watchlist_rows[row_idx]
+                        .extended_comparison_pct()
+                        .is_some()
+                });
                 // Extended-hours adds Close + Ext%, so a narrow panel used to
                 // crush the symbol/Reg SHO badge into Last. Drop absolute Chg
                 // first and keep Chg% when the user manually collapses.
@@ -545,23 +546,18 @@ impl TyphooNApp {
                     );
 
                     // Last / Change / Change% — show extended hours price if available
-                    let (disp_last, disp_chg, disp_pct, disp_color) = if wl.ext_change_pct.abs()
-                        > 0.001
-                        && wl.prev_close > 0.0
-                        && wl.last > 0.0
-                    {
-                        // row.last is already the actual extended-hours
-                        // price when ext_change_pct is populated. Do not
-                        // reconstruct it from prev_close: Yahoo reports
-                        // ext_change_pct versus the regular close/price,
-                        // not necessarily versus previous close.
-                        let ext_chg = wl.last - wl.prev_close;
-                        let ext_pct = (wl.last / wl.prev_close - 1.0) * 100.0;
-                        let c = if ext_chg >= 0.0 { UP } else { DOWN };
-                        (wl.last, ext_chg, ext_pct, c)
-                    } else {
-                        (wl.last, wl.change, wl.change_pct, chg_color)
-                    };
+                    let ext_comparison = wl.extended_comparison_pct();
+                    let (disp_last, disp_chg, disp_pct, disp_color) =
+                        if ext_comparison.is_some() && wl.prev_close > 0.0 {
+                            // Last is already the actual price. Chg% uses the
+                            // previous close; Ext% uses the regular reference.
+                            let ext_chg = wl.last - wl.prev_close;
+                            let ext_pct = (wl.last / wl.prev_close - 1.0) * 100.0;
+                            let c = if ext_chg >= 0.0 { UP } else { DOWN };
+                            (wl.last, ext_chg, ext_pct, c)
+                        } else {
+                            (wl.last, wl.change, wl.change_pct, chg_color)
+                        };
                     let last_str =
                         if live_quote_fresh && (wl.live_bid_size > 0.0 || wl.live_ask_size > 0.0) {
                             let bsz = if wl.live_bid_size > 0.0 {
@@ -613,11 +609,10 @@ impl TyphooNApp {
                     // close vs the (extended) Last is visible. Neutral/dimmed to set
                     // it apart from the colored Last/Chg cells; "-" when unknown.
                     if show_ext {
-                        let close_str = if wl.regular_close > 0.0 {
-                            format_price(wl.regular_close)
-                        } else {
-                            "-".to_string()
-                        };
+                        let close_str = wl
+                            .regular_close_price()
+                            .map(format_price)
+                            .unwrap_or_else(|| "-".to_string());
                         rp.text(
                             egui::pos2(rx + col_close - 2.0, ry),
                             egui::Align2::RIGHT_CENTER,
@@ -630,12 +625,12 @@ impl TyphooNApp {
                     // Extended hours change % — only drawn when the Ext% column is
                     // visible (extended session). Dimmed "-" for rows with no move.
                     if show_ext {
-                        if wl.ext_change_pct.abs() > 0.001 {
-                            let ext_color = if wl.ext_change_pct >= 0.0 { UP } else { DOWN };
+                        if let Some(pct) = ext_comparison {
+                            let ext_color = if pct >= 0.0 { UP } else { DOWN };
                             rp.text(
                                 egui::pos2(rx + col_ext - 2.0, ry),
                                 egui::Align2::RIGHT_CENTER,
-                                &format!("{:+.2}%", wl.ext_change_pct),
+                                &format!("{pct:+.2}%"),
                                 font.clone(),
                                 ext_color,
                             );

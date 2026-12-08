@@ -143,7 +143,7 @@ impl TyphooNApp {
     /// excluded (that rides Kraken), deduped and sorted (stable signature), capped.
     fn alpaca_quote_subscription_symbols(&self) -> Vec<String> {
         let mut set: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
-        let scrape_xstocks = self.kraken_scrape_xstocks;
+        let scrape_xstocks = self.kraken_enabled && self.kraken_scrape_xstocks;
         let xstock_universe = &self.kraken_equity_universe_set;
         let mut push = |raw: &str| {
             if let Some(s) = alpaca_quote_symbol_eligible(raw, scrape_xstocks, xstock_universe) {

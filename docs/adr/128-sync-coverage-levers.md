@@ -34,20 +34,15 @@ lane dark for a flat 5 minutes.)
 
 ## Decision
 
-### Lever 1 — market-closed gate on intraday-equity incremental fetches
+### Lever 1 — session-aware backoff on intraday-equity incremental fetches
 
-When the US equities session (including extended hours) is **fully CLOSED**, a
-**backfill-complete intraday** equity cell cannot gain a newer bar, so re-probing
-it only burns Alpaca RPM. `queue_alpaca_fetch` now skips such a fetch when **all**
-hold:
-
-- `us_equities_closed()` — the Alpaca clock string reports `CLOSED` (not OPEN /
-  PRE-MARKET / AFTER-HOURS, which can still print extended-hours bars; an empty
-  status fails open).
-- `is_intraday_equity_sync_tf(tf)` — `5Min`/`15Min`/`30Min`/`1Hour`/`4Hour`.
-  Daily-and-higher settle at the close and stay worth pulling.
-- `backfill_complete` — the cell has no historical gap left to fill.
-- `!focus` — the actively-viewed chart is never gated.
+Caught-up, non-focused Alpaca intraday cells with repeated empty re-probes
+back off outside the exchange/SIP session, rather than using a broker clock
+label as a hard gate. With the 23/5 rollout, fast re-probes resume at 21:00 ET
+on eligible exchange nights. The 20:00–21:00 ET ATS-only window is still idle
+for this lane. A scheduled session is not proof of bars on a specific feed.
+Focused charts, backlog, and daily-and-higher requests are exempt from this
+idle backoff.
 
 This is deliberately scoped to **Alpaca**. Crypto rides Kraken (24/7, never
 gated); Kraken xStocks are 24/5 on their own clock; Yahoo is already
